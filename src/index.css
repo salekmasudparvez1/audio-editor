@@ -90,6 +90,35 @@ input[type="range"].studio-range::-moz-range-thumb {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.studio-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+@media (pointer: coarse) {
+  input[type="range"].studio-range {
+    height: 6px;
+  }
+
+  input[type="range"].studio-range::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+  }
+
+  input[type="range"].studio-range::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

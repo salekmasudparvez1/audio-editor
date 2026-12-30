@@ -23,43 +23,43 @@ export const BRAND = {
 } as const;
 
 /**
- * Central SaaS tool registry.
- * To add future editors, append a new entry here and register its route in App.tsx.
+ * Central tool registry.
+ * Add future editors here and wire their routes in src/App.tsx.
  */
 export const STUDIO_TOOLS: StudioToolMeta[] = [
   {
     id: 'audio-editor',
     name: 'Code & Audio Reel Editor',
-    shortName: 'Code & Audio',
-    tagline: 'Animated code videos with synced typing audio.',
+    shortName: 'Code Editor',
+    tagline: 'Turn snippets into typing videos that actually sound real.',
     description:
-      'Paste code in any major language, adjust aspect ratio and typography, slice or loop real recorded typing audio (typing.mp3), manage CPU trade-offs, and export muxed video or stereo WAV files.',
-    category: 'Video & Audio',
+      'Paste any code snippet, pick your frame size and font, sync it with the real typing.mp3 recording (or upload your own sound), and export a ready-to-post video or stereo WAV.',
+    category: 'Code Videos',
     route: '#/editor',
     status: 'live',
     githubUrl: BRAND.githubRepo,
     highlights: [
-      'Real typing.mp3 transient slicing & loop mode',
-      '9:16, 16:9, 1:1, 4:5 & custom pixel sizing',
-      'Eco, Balanced & Studio CPU profiles',
-      'Browser-side WebM/MP4, WAV & PNG export',
+      'Uses real recorded typing.mp3 keystrokes or loops',
+      'Sized for Reels, YouTube, Square, Portrait, or custom pixels',
+      'Eco, Balanced, and Studio speed modes for any laptop',
+      'Export video, WAV audio, or a single PNG frame',
     ],
   },
   {
     id: 'motion-editor',
     name: 'Motion Graphics UI Editor',
     shortName: 'Motion UI',
-    tagline: 'Animated UI scenes with procedural motion SFX.',
+    tagline: 'Clean product UI animations with matching sound effects.',
     description:
-      'Create sleek SaaS product shots, notification stacks, metric counters, command palettes, toggles, and kinetic titles with synchronized whooshes, glass pops, clicks, and chime impacts.',
-    category: 'Motion Graphics',
+      'Build animated notification cards, metric counters, command bars, toggles, success buttons, and title cards. Tweak shape, size, shadows, icons, and drag them right on the preview.',
+    category: 'UI Motion',
     route: '#/motion',
     status: 'live',
     highlights: [
-      '6 editable UI motion graphics templates',
-      '4 motion SFX palettes (whoosh, pop, click, chime)',
-      'Custom themes, accents & spring physics',
-      'Full-res video, stereo WAV & PNG export',
+      'Edit shape, size, border, shadow, position, text, and icons',
+      'Drag elements directly on the canvas with snap guides',
+      'Paired whoosh, pop, click, toggle, impact, and chime sounds',
+      'Works smoothly on phones with a touch-friendly sheet layout',
     ],
   },
 ];

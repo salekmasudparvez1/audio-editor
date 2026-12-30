@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LandingPage } from './pages/LandingPage.tsx';
+import { VersionsPage } from './pages/VersionsPage.tsx';
 import { AudioEditorTool } from './tools/audio-editor/AudioEditorTool.tsx';
 import { MotionEditorTool } from './tools/motion-editor/MotionEditorTool.tsx';
 
-type AppRoute = 'home' | 'editor' | 'motion';
+type AppRoute = 'home' | 'editor' | 'motion' | 'versions';
 
 function parseHashRoute(): AppRoute {
   const hash = window.location.hash.toLowerCase();
+  if (hash === '#/versions' || hash === '#versions' || hash.startsWith('#/versions/')) {
+    return 'versions';
+  }
   if (hash === '#/motion' || hash === '#motion' || hash.startsWith('#/motion/')) {
     return 'motion';
   }
@@ -26,7 +30,14 @@ export default function App() {
   }, []);
 
   const navigate = useCallback((next: AppRoute) => {
-    const targetHash = next === 'motion' ? '#/motion' : next === 'editor' ? '#/editor' : '#/';
+    const targetHash =
+      next === 'versions'
+        ? '#/versions'
+        : next === 'motion'
+        ? '#/motion'
+        : next === 'editor'
+        ? '#/editor'
+        : '#/';
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash;
     }
@@ -52,10 +63,21 @@ export default function App() {
     );
   }
 
+  if (route === 'versions') {
+    return (
+      <VersionsPage
+        onBackHome={() => navigate('home')}
+        onLaunchEditor={() => navigate('editor')}
+        onLaunchMotion={() => navigate('motion')}
+      />
+    );
+  }
+
   return (
     <LandingPage
       onLaunchEditor={() => navigate('editor')}
       onLaunchMotion={() => navigate('motion')}
+      onOpenVersions={() => navigate('versions')}
     />
   );
 }

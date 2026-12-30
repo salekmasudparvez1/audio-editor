@@ -1,9 +1,17 @@
 import {
   ArrowLeft,
+  ChevronDown,
+  ChevronUp,
   Code2,
   Cpu,
   Download,
+  Film,
+  FolderOpen,
   Maximize2,
+  MoreHorizontal,
+  Music,
+  RotateCcw,
+  Save,
   Sparkles,
   Volume2,
 } from 'lucide-react';
@@ -82,6 +90,8 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
   const [exportResult, setExportResult] = useState<ExportResult | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileSheet, setMobileSheet] = useState<'split' | 'expanded' | 'collapsed'>('split');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<CodeCanvasRenderer>(new CodeCanvasRenderer());
@@ -550,10 +560,17 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
       ? 'Balanced CPU'
       : 'Heavy CPU';
 
+  const mobileSheetHeightClass =
+    mobileSheet === 'collapsed'
+      ? 'h-0 lg:h-auto overflow-hidden border-t-0'
+      : mobileSheet === 'expanded'
+      ? 'h-[58dvh] lg:h-auto'
+      : 'h-[38dvh] lg:h-auto';
+
   return (
-    <div className="h-screen w-full flex flex-col bg-[#0C0E12] text-[#E6E9EF] overflow-hidden">
-      {/* Top Bar Contract: exactly 3 zones separated by gap-8 */}
-      <header className="shrink-0 h-14 px-5 bg-[#13161C] border-b border-[#242A36] flex items-center justify-between gap-8">
+    <div className="h-[100dvh] w-full flex flex-col bg-[#0C0E12] text-[#E6E9EF] overflow-hidden">
+      {/* Top Bar Contract: 3 zones */}
+      <header className="shrink-0 h-14 px-3 sm:px-5 pt-safe bg-[#13161C] border-b border-[#242A36] flex items-center justify-between gap-3 sm:gap-8 relative z-30">
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
@@ -562,7 +579,7 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
               setIsPlaying(false);
               onBackHome();
             }}
-            className="flex items-center gap-2 text-white hover:opacity-85 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2 text-white hover:opacity-85 transition-opacity whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
             title="Back to Parvez Studio home"
           >
             <img
@@ -570,7 +587,8 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
               alt={BRAND.name}
               className="w-7 h-7 object-contain"
             />
-            <span className="text-sm font-bold tracking-tight">{BRAND.name}</span>
+            <span className="text-sm font-bold tracking-tight hidden sm:inline">{BRAND.name}</span>
+            <span className="text-sm font-bold tracking-tight sm:hidden">Code Reel</span>
           </button>
         </div>
 
@@ -635,19 +653,107 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
           </button>
         </nav>
 
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label="More actions"
+            className="md:hidden w-10 h-10 rounded-md flex items-center justify-center text-[#B8C1D1] hover:text-white hover:bg-[#202633] cursor-pointer"
+          >
+            <MoreHorizontal className="w-5 h-5" />
+          </button>
           <button
             type="button"
             onClick={() => {
               setExportError(null);
               setExportOpen(true);
             }}
-            className="px-4 py-2 rounded-md bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-3 sm:px-4 h-10 sm:h-9 rounded-md bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            Export Video
+            <span>Export</span>
           </button>
         </div>
+
+        {/* Mobile dropdown actions menu */}
+        {mobileMenuOpen ? (
+          <div className="md:hidden absolute right-3 top-14 w-52 rounded-xl bg-[#161A23] border border-[#2A3242] shadow-2xl p-1.5 z-50">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                stopPreviewAudio();
+                setIsPlaying(false);
+                onBackHome();
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-sky-400" /> Home
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                stopPreviewAudio();
+                setIsPlaying(false);
+                onOpenMotionEditor();
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-orange-400" /> Motion UI Editor
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                handleDownloadWav();
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+            >
+              <Music className="w-3.5 h-3.5 text-sky-400" /> Audio WAV
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                handleSnapshotPng();
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+            >
+              <Film className="w-3.5 h-3.5 text-sky-400" /> Save Frame PNG
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                handleSaveProjectJson();
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5 text-sky-400" /> Save Project
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                fileInputRef.current?.click();
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-sky-400" /> Open Project
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                handleReset();
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-rose-300 hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
+            </button>
+          </div>
+        ) : null}
       </header>
 
       <input
@@ -662,8 +768,35 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
       />
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-        <aside className="w-full lg:w-[360px] shrink-0 bg-[#13161C] border-b lg:border-b-0 lg:border-r border-[#242A36] flex flex-col min-h-0 max-h-[45vh] lg:max-h-none">
-          <div className="shrink-0 grid grid-cols-5 border-b border-[#242A36] bg-[#101319]">
+        {/* Inspector Panel (left on desktop, bottom expandable sheet on mobile) */}
+        <aside
+          className={`order-2 lg:order-1 w-full lg:w-[368px] shrink-0 bg-[#13161C] border-t lg:border-t-0 lg:border-r border-[#242A36] flex flex-col min-h-0 transition-[height] duration-200 ${mobileSheetHeightClass}`}
+        >
+          {/* Mobile sheet resize header */}
+          <div className="lg:hidden shrink-0 flex items-center justify-between px-4 py-1.5 bg-[#101319] border-b border-[#1E2430]">
+            <span className="text-[11px] font-semibold text-[#C8D0DC] capitalize">{activeTab} Inspector</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setMobileSheet((m) => (m === 'expanded' ? 'split' : 'expanded'))}
+                className="w-8 h-7 rounded flex items-center justify-center text-[#9BA5B7] hover:text-white cursor-pointer"
+                aria-label="Expand inspector"
+              >
+                <ChevronUp className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileSheet((m) => (m === 'collapsed' ? 'split' : 'collapsed'))}
+                className="w-8 h-7 rounded flex items-center justify-center text-[#9BA5B7] hover:text-white cursor-pointer"
+                aria-label="Collapse inspector"
+              >
+                <ChevronDown className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Desktop tab strip */}
+          <div className="hidden lg:grid shrink-0 grid-cols-5 border-b border-[#242A36] bg-[#101319]">
             {TABS.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -702,20 +835,21 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
           </div>
         </aside>
 
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#0C0E12]">
-          <div className="shrink-0 px-5 py-2.5 border-b border-[#1A1F29] flex flex-wrap items-center justify-between gap-2 text-xs text-[#8B95A7] font-mono tabular-nums">
-            <div className="flex items-center gap-2">
+        {/* Live Stage + Timeline (Top on mobile, Right on desktop) */}
+        <main className="order-1 lg:order-2 flex-1 min-w-0 min-h-0 flex flex-col bg-[#0C0E12]">
+          <div className="shrink-0 px-3 sm:px-5 py-2 border-b border-[#1A1F29] flex items-center justify-between gap-2 text-[11px] sm:text-xs text-[#8B95A7] font-mono tabular-nums">
+            <div className="flex items-center gap-1.5 sm:gap-2 truncate">
               <span>{config.width}×{config.height}</span>
               <span aria-hidden="true">·</span>
-              <span>{config.fps} fps</span>
-              <span aria-hidden="true">·</span>
-              <span>{timeline.totalDuration.toFixed(1)}s</span>
-              <span aria-hidden="true">·</span>
-              <span className="capitalize">{config.animationStyle.replace('-', ' ')}</span>
+              <span>{config.fps}fps</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden sm:inline">{timeline.totalDuration.toFixed(1)}s</span>
+              <span className="hidden md:inline" aria-hidden="true">·</span>
+              <span className="hidden md:inline capitalize">{config.animationStyle.replace('-', ' ')}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span>Preview {config.previewScale}×</span>
-              <span aria-hidden="true">·</span>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <span className="hidden sm:inline">Preview {config.previewScale}×</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
               <span>{avgFrameMs.toFixed(1)} ms/f</span>
               <span aria-hidden="true">·</span>
               <span
@@ -732,7 +866,7 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 flex items-center justify-center p-4 lg:p-8 overflow-hidden relative">
+          <div className="flex-1 min-h-0 flex items-center justify-center p-2.5 sm:p-4 lg:p-8 overflow-hidden relative">
             <canvas
               ref={canvasRef}
               onClick={handleTogglePlay}
@@ -762,6 +896,34 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
         </main>
       </div>
 
+      {/* Mobile App Bottom Tab Bar */}
+      <nav className="lg:hidden shrink-0 grid grid-cols-5 bg-[#101319] border-t border-[#242A36] pb-safe z-30">
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id && mobileSheet !== 'collapsed';
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                if (activeTab === tab.id && mobileSheet !== 'collapsed') {
+                  setMobileSheet('collapsed');
+                } else {
+                  setActiveTab(tab.id);
+                  if (mobileSheet === 'collapsed') setMobileSheet('split');
+                }
+              }}
+              className={`min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                active ? 'text-orange-400' : 'text-[#8B95A7] active:text-white'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       <ExportModal
         open={exportOpen}
         config={config}
@@ -780,7 +942,7 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-md bg-[#1D2432] border border-[#323E54] text-xs font-medium text-[#E6E9EF] shadow-xl"
+          className="fixed bottom-20 lg:bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#1D2432] border border-[#323E54] text-xs font-medium text-[#E6E9EF] shadow-xl whitespace-nowrap"
         >
           {toast}
         </div>

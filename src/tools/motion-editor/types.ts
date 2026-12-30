@@ -14,11 +14,31 @@ export type MotionEasingId = 'spring' | 'smooth' | 'bouncy' | 'linear';
 
 export type MotionBackdropId = 'ember-glow' | 'slate-glow' | 'obsidian-solid' | 'grid' | 'paper-light';
 
-export type MotionInspectorTab = 'scene' | 'stage' | 'motion' | 'audio' | 'cpu';
+export type MotionInspectorTab = 'scene' | 'shape' | 'text' | 'motion' | 'audio' | 'cpu';
 
 export type MotionShadowQuality = 'off' | 'fast' | 'high';
 
 export type MotionScreenPresetId = 'reels-9-16' | 'youtube-16-9' | 'hd-16-9' | 'square-1-1' | 'portrait-4-5' | 'custom';
+
+export type MotionShapeType = 'rounded' | 'squircle' | 'pill' | 'sharp' | 'cut';
+
+export type MotionIconId =
+  | 'check'
+  | 'bolt'
+  | 'star'
+  | 'heart'
+  | 'bell'
+  | 'rocket'
+  | 'shield'
+  | 'sparkles'
+  | 'play'
+  | 'none';
+
+export type MotionIconBgShape = 'circle' | 'rounded' | 'square' | 'outline';
+
+export type MotionTextAlign = 'left' | 'center' | 'right';
+
+export type MotionFontFamily = 'Plus Jakarta Sans' | 'JetBrains Mono' | 'Fira Code' | 'Space Mono';
 
 export interface MotionCue {
   time: number; // seconds
@@ -33,6 +53,8 @@ export interface MotionConfig {
   scene: MotionSceneId;
   headline: string;
   subtitle: string;
+  secondaryText: string;
+  tertiaryText: string;
   metricValue: string;
   metricDelta: string;
   ctaText: string;
@@ -40,13 +62,42 @@ export interface MotionConfig {
   theme: MotionThemeId;
   accentColor: string;
 
+  // Text & Icon Styling
+  fontFamily: MotionFontFamily;
+  textScale: number; // 0.7..1.45
+  textColor: string; // '' = auto theme color
+  textAlign: MotionTextAlign;
+  icon: MotionIconId;
+  iconSize: number; // 0.6..1.5
+  iconBgShape: MotionIconBgShape;
+  iconColor: string; // '' = auto accent color
+
+  // Shape, Size & Border
+  shapeType: MotionShapeType;
+  shapeWidthPct: number; // 55..115
+  shapeHeightPct: number; // 65..135
+  cornerRadius: number; // 0..64
+  borderWidth: number; // 0..6
+  scale: number; // 0.55..1.35
+
+  // Position & Transform
+  offsetX: number; // -45..45 (% of canvas width)
+  offsetY: number; // -45..45 (% of canvas height)
+  rotationDeg: number; // -18..18
+
+  // Shadow Controls
+  shadowEnabled: boolean;
+  shadowColor: string;
+  shadowOpacity: number; // 0..0.95
+  shadowBlur: number; // 0..90
+  shadowOffsetX: number; // -40..40
+  shadowOffsetY: number; // -40..40
+
   // Stage & Screen Size
   screenPreset: MotionScreenPresetId;
   width: number;
   height: number;
   backdrop: MotionBackdropId;
-  cornerRadius: number;
-  scale: number; // 0.65..1.25
   showSafeZones: boolean;
 
   // Motion Parameters
@@ -95,6 +146,41 @@ export const MOTION_ACCENTS = [
   { id: '#FACC15', label: 'Amber' },
 ];
 
+export const MOTION_SHAPES: Array<{ id: MotionShapeType; label: string }> = [
+  { id: 'rounded', label: 'Rounded' },
+  { id: 'squircle', label: 'Soft' },
+  { id: 'pill', label: 'Pill' },
+  { id: 'sharp', label: 'Sharp' },
+  { id: 'cut', label: 'Cut' },
+];
+
+export const MOTION_ICONS: Array<{ id: MotionIconId; label: string }> = [
+  { id: 'check', label: 'Check' },
+  { id: 'bolt', label: 'Bolt' },
+  { id: 'star', label: 'Star' },
+  { id: 'heart', label: 'Heart' },
+  { id: 'bell', label: 'Bell' },
+  { id: 'rocket', label: 'Rocket' },
+  { id: 'shield', label: 'Shield' },
+  { id: 'sparkles', label: 'Spark' },
+  { id: 'play', label: 'Play' },
+  { id: 'none', label: 'None' },
+];
+
+export const MOTION_ICON_BG_SHAPES: Array<{ id: MotionIconBgShape; label: string }> = [
+  { id: 'circle', label: 'Circle' },
+  { id: 'rounded', label: 'Rounded' },
+  { id: 'square', label: 'Square' },
+  { id: 'outline', label: 'Outline' },
+];
+
+export const MOTION_FONTS: Array<{ id: MotionFontFamily; label: string }> = [
+  { id: 'Plus Jakarta Sans', label: 'Jakarta Sans' },
+  { id: 'JetBrains Mono', label: 'JetBrains Mono' },
+  { id: 'Fira Code', label: 'Fira Code' },
+  { id: 'Space Mono', label: 'Space Mono' },
+];
+
 export const MOTION_SCREEN_PRESETS = [
   { id: 'youtube-16-9' as const, label: 'YouTube HD', aspect: '16:9', width: 1920, height: 1080 },
   { id: 'hd-16-9' as const, label: 'Draft HD', aspect: '16:9', width: 1280, height: 720 },
@@ -108,6 +194,8 @@ export const DEFAULT_MOTION_CONFIG: MotionConfig = {
   scene: 'notifications',
   headline: 'Export Complete',
   subtitle: 'Stereo WAV & 1080p video ready to publish',
+  secondaryText: 'Render Boost Active',
+  tertiaryText: 'Synced stereo audio track',
   metricValue: '$48,920',
   metricDelta: '+142%',
   ctaText: 'Publish Release',
@@ -115,12 +203,37 @@ export const DEFAULT_MOTION_CONFIG: MotionConfig = {
   theme: 'obsidian',
   accentColor: '#F97316',
 
+  fontFamily: 'Plus Jakarta Sans',
+  textScale: 1,
+  textColor: '',
+  textAlign: 'left',
+  icon: 'check',
+  iconSize: 1,
+  iconBgShape: 'circle',
+  iconColor: '',
+
+  shapeType: 'rounded',
+  shapeWidthPct: 100,
+  shapeHeightPct: 100,
+  cornerRadius: 24,
+  borderWidth: 1.5,
+  scale: 1,
+
+  offsetX: 0,
+  offsetY: 0,
+  rotationDeg: 0,
+
+  shadowEnabled: true,
+  shadowColor: '#000000',
+  shadowOpacity: 0.48,
+  shadowBlur: 28,
+  shadowOffsetX: 0,
+  shadowOffsetY: 14,
+
   screenPreset: 'youtube-16-9',
   width: 1280,
   height: 720,
   backdrop: 'ember-glow',
-  cornerRadius: 24,
-  scale: 1,
   showSafeZones: false,
 
   duration: 4.6,

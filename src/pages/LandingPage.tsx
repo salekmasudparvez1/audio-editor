@@ -1,12 +1,20 @@
 import {
   ArrowRight,
   ArrowUpRight,
+  Bell,
   Check,
+  Code2,
   Copy,
+  History,
+  Home,
   Mail,
+  Menu,
   Play,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { AREA_LABELS, CURRENT_VERSION, RELEASES } from '../data/changelog.ts';
 import { BRAND, getLiveTools } from '../tools/registry.ts';
 
 function GithubIcon({ className = 'w-4 h-4' }: { className?: string }) {
@@ -25,6 +33,7 @@ function GithubIcon({ className = 'w-4 h-4' }: { className?: string }) {
 interface LandingPageProps {
   onLaunchEditor: () => void;
   onLaunchMotion: () => void;
+  onOpenVersions: () => void;
 }
 
 const PREVIEW_WAVEFORM = [
@@ -33,40 +42,43 @@ const PREVIEW_WAVEFORM = [
   86, 46, 24, 64, 78, 36, 16, 44, 62, 28, 12, 38, 54, 24, 16, 28,
 ];
 
-const CAPABILITIES = [
+const REASONS = [
   {
     index: '01.',
-    title: 'Sample-accurate typing & motion audio',
+    title: 'Real keyboard sound, not robotic beeps',
     description:
-      'Slice or loop real recorded typing.mp3 transients in the Code Editor, or synthesize whooshes, glass pops, toggles, ticks, and harmonic chimes in the Motion UI Editor — both exported in crisp stereo WAV.',
+      'I got tired of fake typing effects, so the Code Editor slices real transients straight from typing.mp3 — and the Motion Editor comes with clean pops, whooshes, toggles, and chimes you can hear before exporting.',
     span: 'lg:col-span-2',
   },
   {
     index: '02.',
-    title: 'Multi-format video output',
+    title: 'Easy on older laptops',
     description:
-      'Preview and export exact 9:16 Reels, 16:9 YouTube HD, 1:1 Square, 4:5 Portrait, or custom pixel dimensions directly in the browser.',
+      'No waiting for cloud queues or melting your fan. Pick Eco, Balanced, or Studio quality depending on what your device can handle.',
     span: 'lg:col-span-1',
   },
   {
     index: '03.',
-    title: 'CPU-aware performance',
+    title: 'Actually usable on a phone',
     description:
-      'Switch between Eco Draft, Balanced, and Studio Pro profiles with backdrop caching, shadow quality toggles, live frame timing, and adaptive scaling.',
+      'Both editors keep your live preview pinned on top with a bottom sheet you can expand whenever you want to tweak code, shapes, or sound.',
     span: 'lg:col-span-1',
   },
   {
     index: '04.',
-    title: 'Extensible SaaS tool suite',
+    title: 'Built to keep growing',
     description:
-      'Powered by a single strongly-typed tool registry inside the shell. Both Code & Audio and Motion Graphics UI editors live side-by-side, ready for more tools ahead.',
+      'Everything lives inside one simple studio shell so I can keep shipping new editors without making you learn a different interface every time. Every fix is logged openly in the changelog.',
     span: 'lg:col-span-2',
   },
 ];
 
-export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps) {
+export function LandingPage({ onLaunchEditor, onLaunchMotion, onOpenVersions }: LandingPageProps) {
   const liveTools = getLiveTools();
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'code' | 'motion'>('code');
+  const latestReleases = RELEASES.slice(0, 3);
 
   const handleCopyEmail = async () => {
     try {
@@ -79,24 +91,28 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#0A0B0E] text-[#ECEFF4] selection:bg-orange-500/30 selection:text-orange-100">
-      {/* Top Bar Contract: strictly 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-40 w-full bg-[#0A0B0E]/90 backdrop-blur-md border-b border-[#1D212B]">
-        <div className="max-w-6xl mx-auto h-16 px-6 flex items-center justify-between gap-8">
+    <div className="min-h-[100dvh] w-full bg-[#0E0F12] text-[#ECEEF2] selection:bg-orange-500/30 selection:text-orange-100 overflow-x-clip pb-16 md:pb-0">
+      {/* Top Bar Contract: 3 clean zones */}
+      <header className="sticky top-0 z-40 w-full bg-[#0E0F12]/92 backdrop-blur-md border-b border-[#22252E] pt-safe">
+        <div className="max-w-6xl mx-auto h-14 sm:h-16 px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
           <a href="#top" className="flex items-center gap-2.5 text-white whitespace-nowrap shrink-0">
-            <img src={BRAND.logoPath} alt={`${BRAND.name} logo`} className="w-8 h-8 object-contain" />
-            <span className="text-base font-bold tracking-tight">{BRAND.name}</span>
+            <img src={BRAND.logoPath} alt={`${BRAND.name} logo`} className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
+            <span className="text-sm sm:text-base font-bold tracking-tight">{BRAND.name}</span>
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#9BA3B4]">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#9CA3B0]">
             <a href="#tools" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               Tools
             </a>
-            <a href="#capabilities" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-              Capabilities
-            </a>
-            <a href="#creator" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-              Creator
+            <button
+              type="button"
+              onClick={onOpenVersions}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Versions
+            </button>
+            <a href="#about" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+              About
             </a>
             <a
               href={BRAND.contactUrl}
@@ -109,135 +125,247 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
             </a>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onLaunchEditor}
-              className="px-4 py-2 rounded-md bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3.5 sm:px-4 h-9 rounded-md bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Launch Studio
+              Open Studio
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              aria-label="Toggle navigation menu"
+              className="md:hidden w-10 h-10 rounded-md flex items-center justify-center text-[#C5CCD9] hover:text-white hover:bg-[#191C24] cursor-pointer"
+            >
+              {mobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
+
+        {/* Mobile slide-down drawer */}
+        {mobileNavOpen ? (
+          <nav className="md:hidden border-t border-[#22252E] bg-[#12141A] px-4 py-3 space-y-1">
+            <a
+              href="#tools"
+              onClick={() => setMobileNavOpen(false)}
+              className="block px-3 py-2.5 rounded-lg text-sm font-medium text-[#D6DCE6] hover:bg-[#1C1F28]"
+            >
+              Tools
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                onOpenVersions();
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-[#D6DCE6] hover:bg-[#1C1F28] flex items-center justify-between cursor-pointer"
+            >
+              <span>Version History</span>
+              <span className="font-mono text-xs text-orange-300">{CURRENT_VERSION}</span>
+            </button>
+            <a
+              href="#about"
+              onClick={() => setMobileNavOpen(false)}
+              className="block px-3 py-2.5 rounded-lg text-sm font-medium text-[#D6DCE6] hover:bg-[#1C1F28]"
+            >
+              About Salek
+            </a>
+            <a
+              href={BRAND.contactUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMobileNavOpen(false)}
+              className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium text-orange-300 hover:bg-[#1C1F28]"
+            >
+              <span>Say hello</span>
+              <ArrowUpRight className="w-4 h-4" />
+            </a>
+          </nav>
+        ) : null}
       </header>
 
       <main id="top">
         {/* Hero */}
-        <section className="max-w-6xl mx-auto px-6 pt-16 pb-20 lg:pt-24 lg:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            <div className="lg:col-span-7 space-y-6">
-              <div className="flex items-center gap-2 text-xs text-[#9BA3B4] font-medium">
-                <span>Parvez Studio</span>
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-14 sm:pt-16 sm:pb-20 lg:pt-24 lg:pb-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="lg:col-span-7 space-y-5 sm:space-y-6">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#9CA3B0] font-medium">
+                <span>Made by Salek</span>
                 <span aria-hidden="true">·</span>
-                <span>2 browser editors live</span>
+                <button
+                  type="button"
+                  onClick={onOpenVersions}
+                  className="font-mono text-orange-300 hover:text-orange-200 underline-offset-2 hover:underline cursor-pointer"
+                >
+                  {CURRENT_VERSION}
+                </button>
                 <span aria-hidden="true">·</span>
-                <span>Local export</span>
+                <span>Free in your browser</span>
               </div>
 
               <h1
-                className="font-bold tracking-tight text-white leading-[1.08]"
-                style={{ fontSize: 'clamp(2.25rem, 4.4vw, 3.75rem)', textWrap: 'balance' }}
+                className="font-bold tracking-tight text-white leading-[1.1]"
+                style={{ fontSize: 'clamp(1.95rem, 4.3vw, 3.6rem)', textWrap: 'balance' }}
               >
-                Code reels and UI motion graphics built right in your browser.
+                Simple browser tools for crisp code videos and UI animations.
               </h1>
 
-              <p className="text-base text-[#A0A8B8] leading-relaxed max-w-xl">
-                Two focused production editors sharing one fast SaaS shell: animate code with real <span className="font-mono text-[#E2E6EE]">typing.mp3</span> sound, or build animated UI motion graphics with whooshes, pops, toggles, and chimes.
+              <p className="text-sm sm:text-base text-[#A3AAB8] leading-relaxed max-w-xl">
+                I built this little studio because I wanted quick, good-sounding clips without opening heavy video software. Paste your code for real <span className="font-mono text-[#E8EBF0]">typing.mp3</span> audio, or shape clean motion graphics right from your laptop or phone.
               </p>
 
-              <div className="flex flex-wrap items-center gap-5 pt-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-5 pt-2">
                 <button
                   type="button"
                   onClick={onLaunchEditor}
-                  className="px-6 py-3 rounded-md bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[46px] px-6 py-3 rounded-lg bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Open Code &amp; Audio Editor
+                  Try the Code Editor
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={onLaunchMotion}
-                  className="text-sm font-medium text-[#D6DCE6] hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[46px] px-5 py-3 rounded-lg sm:rounded-none sm:px-0 bg-[#15171C] sm:bg-transparent border border-[#23262F] sm:border-0 text-sm font-medium text-[#D8DCE4] hover:text-white inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Open Motion UI Editor
+                  Try Motion UI
                   <ArrowRight className="w-4 h-4 text-orange-400" />
                 </button>
               </div>
             </div>
 
-            <div className="lg:col-span-5">
-              <button
-                type="button"
-                onClick={onLaunchEditor}
-                className="group w-full text-left rounded-lg bg-[#11141B] border border-[#222734] hover:border-orange-500/60 transition-colors overflow-hidden cursor-pointer"
-                aria-label="Open Code & Audio Reel Editor"
-              >
-                <div className="flex items-center justify-between px-4 py-3 bg-[#151922] border-b border-[#222734]">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#FF5F56]" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E]" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#27C93F]" />
-                    <span className="ml-2 text-xs font-mono text-[#8D96A8]">main.py</span>
-                  </div>
-                  <span className="text-[11px] font-mono tabular-nums text-[#8D96A8]">9:16 · 30 fps</span>
+            {/* Interactive Preview Switcher */}
+            <div className="lg:col-span-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1 p-1 bg-[#15171C] rounded-lg border border-[#23262F]">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('code')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                      previewMode === 'code' ? 'bg-[#252934] text-white' : 'text-[#9CA3B0] hover:text-white'
+                    }`}
+                  >
+                    Code Reel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('motion')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                      previewMode === 'motion' ? 'bg-[#252934] text-white' : 'text-[#9CA3B0] hover:text-white'
+                    }`}
+                  >
+                    Motion UI
+                  </button>
                 </div>
-                <div className="p-5 font-mono text-xs leading-6 text-[#D8DEE9] space-y-0.5 bg-[#0D1016]">
-                  <div>
-                    <span className="text-orange-400">from</span> fastapi <span className="text-orange-400">import</span> <span className="text-sky-300">FastAPI</span>
+                <span className="text-[11px] text-[#7D8594]">Tap preview to open</span>
+              </div>
+
+              {previewMode === 'code' ? (
+                <button
+                  type="button"
+                  onClick={onLaunchEditor}
+                  className="group w-full text-left rounded-xl bg-[#15171C] border border-[#23262F] hover:border-orange-500/60 transition-colors overflow-hidden cursor-pointer"
+                  aria-label="Open Code & Audio Reel Editor"
+                >
+                  <div className="flex items-center justify-between px-4 py-3 bg-[#191C24] border-b border-[#23262F]">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#FF5F56]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#27C93F]" />
+                      <span className="ml-2 text-xs font-mono text-[#949CAC]">hello.py</span>
+                    </div>
+                    <span className="text-[11px] font-mono tabular-nums text-[#949CAC]">9:16 · 30 fps</span>
                   </div>
-                  <div className="h-3" />
-                  <div>
-                    app <span className="text-[#8B95A7]">=</span> <span className="text-sky-300">FastAPI</span><span className="text-[#8B95A7]">()</span>
+                  <div className="p-5 font-mono text-xs leading-6 text-[#D8DEE9] space-y-0.5 bg-[#101217]">
+                    <div>
+                      <span className="text-orange-400">def</span> <span className="text-sky-300">make_reel</span><span className="text-[#8B95A7]">(snippet):</span>
+                    </div>
+                    <div className="pl-5">
+                      sound <span className="text-[#8B95A7]">=</span> <span className="text-emerald-300">&quot;typing.mp3&quot;</span>
+                    </div>
+                    <div className="pl-5">
+                      fps <span className="text-[#8B95A7]">=</span> <span className="text-amber-300">30</span>
+                    </div>
+                    <div className="h-2" />
+                    <div className="pl-5 flex items-center">
+                      <span className="text-orange-400">return</span> <span className="text-sky-300">export_video</span><span className="text-[#8B95A7]">(sound, fps)</span>
+                      <span className="inline-block w-0.5 h-4 bg-orange-400 ml-0.5" />
+                    </div>
                   </div>
-                  <div className="h-3" />
-                  <div>
-                    <span className="text-rose-300">@app.get</span><span className="text-[#8B95A7]">(</span><span className="text-emerald-300">&quot;/&quot;</span><span className="text-[#8B95A7]">)</span>
+                  <div className="px-5 py-3.5 bg-[#15171C] border-t border-[#23262F] flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-md bg-gradient-to-r from-red-500 to-orange-500 flex items-center justify-center text-white shrink-0 group-hover:scale-105 transition-transform">
+                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                    </span>
+                    <div className="flex-1 h-8 flex items-center gap-[2px]">
+                      {PREVIEW_WAVEFORM.map((h, i) => (
+                        <span
+                          key={i}
+                          className="flex-1 rounded-full"
+                          style={{
+                            height: `${h}%`,
+                            backgroundColor: i < 28 ? 'rgba(249, 115, 22, 0.85)' : 'rgba(148, 156, 172, 0.24)',
+                          }}
+                        />
+                      ))}
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-orange-400">def</span> <span className="text-sky-300">read_root</span><span className="text-[#8B95A7]">():</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onLaunchMotion}
+                  className="group w-full text-left rounded-xl bg-[#15171C] border border-[#23262F] hover:border-orange-500/60 transition-colors overflow-hidden cursor-pointer p-5 space-y-3 bg-[radial-gradient(circle_at_20%_15%,rgba(249,115,22,0.16),transparent_55%)]"
+                  aria-label="Open Motion Graphics UI Editor"
+                >
+                  <div className="rounded-xl bg-[#1B1E27] border border-white/10 p-3.5 flex items-center gap-3 shadow-lg">
+                    <span className="w-9 h-9 rounded-full bg-orange-500 flex items-center justify-center text-white shrink-0">
+                      <Check className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-white truncate">Export Complete</div>
+                      <div className="text-[11px] text-[#9CA3B0] truncate">Stereo WAV &amp; 1080p ready</div>
+                    </div>
+                    <span className="text-[10px] font-mono text-[#8B95A7]">now</span>
                   </div>
-                  <div className="pl-6 flex items-center">
-                    <span className="text-orange-400">return</span> <span className="text-[#8B95A7]">&#123;</span><span className="text-emerald-300">&quot;status&quot;</span><span className="text-[#8B95A7]">: </span><span className="text-emerald-300">&quot;ready&quot;</span><span className="text-[#8B95A7]">&#125;</span>
-                    <span className="inline-block w-0.5 h-4 bg-orange-400 ml-0.5" />
+                  <div className="rounded-xl bg-[#1B1E27] border border-white/10 p-3.5 flex items-center gap-3 translate-x-1 shadow-md">
+                    <span className="w-9 h-9 rounded-lg bg-emerald-500 flex items-center justify-center text-white shrink-0">
+                      <Bell className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-white truncate">Editable Shapes &amp; Shadows</div>
+                      <div className="text-[11px] text-[#9CA3B0] truncate">Drag anywhere on preview</div>
+                    </div>
+                    <span className="text-[10px] font-mono text-[#8B95A7]">2s</span>
                   </div>
-                </div>
-                <div className="px-5 py-3.5 bg-[#12161E] border-t border-[#222734] flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-md bg-gradient-to-r from-red-500 to-orange-500 flex items-center justify-center text-white shrink-0 group-hover:scale-105 transition-transform">
-                    <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                  </span>
-                  <div className="flex-1 h-8 flex items-center gap-[2px]">
-                    {PREVIEW_WAVEFORM.map((h, i) => (
-                      <span
-                        key={i}
-                        className="flex-1 rounded-full"
-                        style={{
-                          height: `${h}%`,
-                          backgroundColor: i < 28 ? 'rgba(249, 115, 22, 0.8)' : 'rgba(139, 149, 167, 0.25)',
-                        }}
-                      />
-                    ))}
+                  <div className="pt-1 flex items-center justify-between text-[11px] text-[#9CA3B0]">
+                    <span>6 templates · 10 icons · synced SFX</span>
+                    <span className="text-orange-300 font-medium group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-1">
+                      Open <ArrowRight className="w-3 h-3" />
+                    </span>
                   </div>
-                </div>
-              </button>
+                </button>
+              )}
             </div>
           </div>
         </section>
 
-        {/* Live Tools Grid */}
-        <section id="tools" className="border-t border-[#1A1E27]">
-          <div className="max-w-6xl mx-auto px-6 py-20">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+        {/* Tools */}
+        <section id="tools" className="border-t border-[#1E2129]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
               <div className="space-y-2 max-w-xl">
                 <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-white">
-                  Studio Editors
+                  What you can make right now
                 </h2>
-                <p className="text-sm text-[#9BA3B4] leading-relaxed">
-                  Launch either editor directly in your browser. Zero installs, zero server uploads, full stereo audio and video export.
+                <p className="text-sm text-[#9CA3B0] leading-relaxed">
+                  No sign-up, no watermarks, and nothing leaves your browser. Pick an editor and start playing around.
                 </p>
               </div>
-              <div className="text-xs font-mono tabular-nums text-[#8D96A8] whitespace-nowrap">
-                {liveTools.length} live modules
-              </div>
+              <span className="text-xs text-[#8D95A5] whitespace-nowrap">
+                {liveTools.length} tools available
+              </span>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -247,10 +375,10 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
                 return (
                   <div
                     key={tool.id}
-                    className="rounded-lg bg-[#11141B] border border-[#222734] p-7 lg:p-8 flex flex-col justify-between gap-6"
+                    className="rounded-xl bg-[#15171C] border border-[#23262F] p-5 sm:p-7 lg:p-8 flex flex-col justify-between gap-6"
                   >
                     <div className="space-y-4">
-                      <div className="flex items-center gap-2 text-xs text-[#9BA3B4]">
+                      <div className="flex items-center gap-2 text-xs text-[#9CA3B0]">
                         <span className="font-mono text-orange-400 font-semibold">0{index + 1}.</span>
                         <span aria-hidden="true">·</span>
                         <span>{tool.category}</span>
@@ -258,10 +386,10 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
                       <h3 className="text-2xl font-bold text-white tracking-tight">
                         {tool.name}
                       </h3>
-                      <p className="text-sm text-[#A0A8B8] leading-relaxed">
+                      <p className="text-sm text-[#A3AAB8] leading-relaxed">
                         {tool.description}
                       </p>
-                      <ul className="space-y-2 text-sm text-[#C5CCD9] pt-1">
+                      <ul className="space-y-2 text-sm text-[#CFD4DF] pt-1">
                         {tool.highlights.map((item) => (
                           <li key={item} className="flex items-start gap-2.5">
                             <Check className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
@@ -271,13 +399,13 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
                       </ul>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#1E2330]">
+                    <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#22252E]">
                       <button
                         type="button"
                         onClick={onOpen}
-                        className="px-5 py-2.5 rounded-md bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        className="px-5 py-2.5 rounded-lg bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        Launch {tool.shortName}
+                        Open {tool.shortName}
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                       {tool.githubUrl ? (
@@ -285,7 +413,7 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
                           href={tool.githubUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-xs font-medium text-[#9BA3B4] hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                          className="text-xs font-medium text-[#9CA3B0] hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                         >
                           <GithubIcon className="w-3.5 h-3.5" />
                           Source Code
@@ -299,22 +427,75 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
           </div>
         </section>
 
-        {/* Capabilities */}
-        <section id="capabilities" className="border-t border-[#1A1E27]">
-          <div className="max-w-6xl mx-auto px-6 py-20">
-            <div className="mb-10 space-y-2 max-w-xl">
+        {/* Recent Updates / Changelog Preview */}
+        <section id="updates" className="border-t border-[#1E2129]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div className="space-y-2 max-w-xl">
+                <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-white">
+                  Recent updates
+                </h2>
+                <p className="text-sm text-[#9CA3B0]">
+                  I write down every feature added and every bug fixed so nothing gets quietly changed behind the scenes.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenVersions}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-orange-300 hover:text-orange-200 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Read full version log
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+              {latestReleases.map((rel) => (
+                <button
+                  key={rel.version}
+                  type="button"
+                  onClick={onOpenVersions}
+                  className="text-left rounded-xl bg-[#15171C] border border-[#23262F] hover:border-[#343947] p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-mono font-semibold text-orange-300">{rel.version}</span>
+                      <span className="text-[#858D9D]">{rel.date}</span>
+                    </div>
+                    <h3 className="text-base font-semibold text-white leading-snug">
+                      {rel.title}
+                    </h3>
+                    <p className="text-xs text-[#9CA3B0] leading-relaxed">
+                      {rel.note}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#7D8594] pt-2 border-t border-[#22252E]">
+                    <span>{rel.changes.length} updates</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{AREA_LABELS[rel.changes[0].area]}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Why it's built this way */}
+        <section className="border-t border-[#1E2129]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+            <div className="mb-8 sm:mb-10 space-y-2 max-w-xl">
               <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-white">
-                How the studio is engineered
+                Built to feel light and straightforward
               </h2>
-              <p className="text-sm text-[#9BA3B4] leading-relaxed">
-                Fast on everyday laptops, modular for future creative tools.
+              <p className="text-sm text-[#9CA3B0] leading-relaxed">
+                A few small decisions that make editing faster day to day.
               </p>
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              {CAPABILITIES.map((cap) => (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
+              {REASONS.map((cap) => (
                 <div
                   key={cap.index}
-                  className={`${cap.span} rounded-lg bg-[#11141B] border border-[#222734] p-7 space-y-3`}
+                  className={`${cap.span} rounded-xl bg-[#15171C] border border-[#23262F] p-5 sm:p-7 space-y-3`}
                 >
                   <div className="text-xs font-mono tabular-nums text-orange-400 font-semibold">
                     {cap.index}
@@ -322,7 +503,7 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
                   <h3 className="text-lg font-semibold text-white tracking-tight">
                     {cap.title}
                   </h3>
-                  <p className="text-sm text-[#A0A8B8] leading-relaxed max-w-2xl">
+                  <p className="text-sm text-[#A3AAB8] leading-relaxed max-w-2xl">
                     {cap.description}
                   </p>
                 </div>
@@ -331,36 +512,36 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
           </div>
         </section>
 
-        {/* Creator Profile & Direct Contact Link (NO inline form) */}
-        <section id="creator" className="border-t border-[#1A1E27]">
-          <div className="max-w-6xl mx-auto px-6 py-20">
-            <div className="rounded-lg bg-[#11141B] border border-[#222734] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
-              <div className="lg:col-span-5 min-h-[300px] bg-[radial-gradient(circle_at_50%_38%,rgba(249,115,22,0.14),rgba(20,24,33,0.92)_58%,#0E1117_100%)] flex items-end justify-center pt-8 px-6">
+        {/* About Salek (NO inline form — direct contact link) */}
+        <section id="about" className="border-t border-[#1E2129]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+            <div className="rounded-xl bg-[#15171C] border border-[#23262F] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
+              <div className="lg:col-span-5 min-h-[260px] sm:min-h-[300px] bg-[radial-gradient(circle_at_50%_38%,rgba(249,115,22,0.14),rgba(23,25,31,0.94)_58%,#101217_100%)] flex items-end justify-center pt-8 px-6">
                 <img
                   src={BRAND.avatarPath}
                   alt={BRAND.owner}
-                  className="w-72 max-w-[85%] h-auto object-contain object-bottom drop-shadow-2xl select-none"
+                  className="w-60 sm:w-72 max-w-[85%] h-auto object-contain object-bottom drop-shadow-2xl select-none"
                 />
               </div>
 
-              <div className="lg:col-span-7 p-8 lg:p-12 flex flex-col justify-center gap-6">
-                <div className="space-y-2">
-                  <div className="text-xs text-[#9BA3B4] font-medium">
-                    Creator &amp; Developer · {BRAND.name}
+              <div className="lg:col-span-7 p-5 sm:p-8 lg:p-12 flex flex-col justify-center gap-6">
+                <div className="space-y-2.5">
+                  <div className="text-xs text-[#9CA3B0] font-medium">
+                    Hi, I&apos;m the maker behind {BRAND.name}
                   </div>
                   <h2 className="text-2xl lg:text-3xl font-bold text-white tracking-tight">
                     {BRAND.owner}
                   </h2>
-                  <p className="text-sm text-[#A0A8B8] leading-relaxed max-w-xl">
-                    Building fast, browser-first video, audio, and motion graphics editors for developers and creators. Want to share feedback, collaborate, or request the next editor?
+                  <p className="text-sm text-[#A3AAB8] leading-relaxed max-w-xl">
+                    I like building small, practical tools that solve annoying creative tasks — starting with code reels and UI motion graphics. If you find a bug or have an idea for the next editor, I&apos;d genuinely love to hear from you.
                   </p>
                 </div>
 
                 <div className="space-y-2.5 text-xs max-w-lg">
-                  <div className="flex items-center justify-between gap-3 py-2.5 border-t border-[#1D222D]">
+                  <div className="flex items-center justify-between gap-3 py-2.5 border-t border-[#22252E]">
                     <a
                       href={`mailto:${BRAND.email}`}
-                      className="inline-flex items-center gap-2 text-[#D6DCE6] hover:text-white transition-colors truncate"
+                      className="inline-flex items-center gap-2 text-[#D8DCE4] hover:text-white transition-colors truncate"
                     >
                       <Mail className="w-3.5 h-3.5 text-orange-400 shrink-0" />
                       <span className="truncate font-mono">{BRAND.email}</span>
@@ -368,7 +549,7 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
                     <button
                       type="button"
                       onClick={handleCopyEmail}
-                      className="inline-flex items-center gap-1 text-[#9BA3B4] hover:text-white transition-colors shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[#9CA3B0] hover:text-white transition-colors shrink-0 cursor-pointer"
                     >
                       {copiedEmail ? (
                         <>
@@ -388,35 +569,34 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
                     href={BRAND.githubRepo}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center justify-between gap-3 py-2.5 border-t border-b border-[#1D222D] text-[#D6DCE6] hover:text-white transition-colors"
+                    className="flex items-center justify-between gap-3 py-2.5 border-t border-b border-[#22252E] text-[#D8DCE4] hover:text-white transition-colors"
                   >
                     <span className="inline-flex items-center gap-2 truncate">
                       <GithubIcon className="w-3.5 h-3.5 text-orange-400 shrink-0" />
                       <span className="truncate font-mono">{BRAND.githubRepoLabel}</span>
                     </span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-[#8D96A8] shrink-0" />
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[#8D95A5] shrink-0" />
                   </a>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4 pt-1">
+                <div className="flex flex-wrap items-center gap-3.5 pt-1">
                   <a
                     href={BRAND.contactUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-5 py-2.5 rounded-md bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                    className="px-5 py-2.5 rounded-lg bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                   >
-                    Contact Salek
+                    Reach out
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </a>
-                  <a
-                    href={BRAND.githubRepo}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-5 py-2.5 rounded-md bg-[#191D26] hover:bg-[#232938] border border-[#2A3242] text-xs font-medium text-[#D6DCE6] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                  <button
+                    type="button"
+                    onClick={onOpenVersions}
+                    className="px-5 py-2.5 rounded-lg bg-[#1F222B] hover:bg-[#282C37] border border-[#2E323E] text-xs font-medium text-[#D8DCE4] inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <GithubIcon className="w-3.5 h-3.5" />
-                    GitHub Repository
-                  </a>
+                    <History className="w-3.5 h-3.5" />
+                    Version log
+                  </button>
                 </div>
               </div>
             </div>
@@ -424,20 +604,23 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
         </section>
       </main>
 
-      <footer className="border-t border-[#1A1E27] bg-[#08090C]">
-        <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#8D96A8]">
+      <footer className="border-t border-[#1E2129] bg-[#0B0C0F]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#8D95A5]">
           <div className="flex items-center gap-2.5">
             <img src={BRAND.logoPath} alt={BRAND.name} className="w-5 h-5 object-contain" />
             <span className="font-semibold text-[#D6DCE6]">{BRAND.name}</span>
             <span aria-hidden="true">·</span>
             <span>© 2026 {BRAND.owner}</span>
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-6">
             <button type="button" onClick={onLaunchEditor} className="hover:text-white transition-colors cursor-pointer">
               Code Editor
             </button>
             <button type="button" onClick={onLaunchMotion} className="hover:text-white transition-colors cursor-pointer">
               Motion UI
+            </button>
+            <button type="button" onClick={onOpenVersions} className="hover:text-white transition-colors cursor-pointer">
+              Versions
             </button>
             <a href={BRAND.contactUrl} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
               Contact
@@ -448,6 +631,50 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion }: LandingPageProps
           </div>
         </div>
       </footer>
+
+      {/* Fixed Mobile App Bottom Tab Bar */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 bg-[#101217]/95 backdrop-blur-md border-t border-[#22252E] pb-safe">
+        <a
+          href="#top"
+          className="min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-orange-400"
+        >
+          <Home className="w-4 h-4" />
+          <span>Home</span>
+        </a>
+        <button
+          type="button"
+          onClick={onLaunchEditor}
+          className="min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#9CA3B0] active:text-white cursor-pointer"
+        >
+          <Code2 className="w-4 h-4" />
+          <span>Code</span>
+        </button>
+        <button
+          type="button"
+          onClick={onLaunchMotion}
+          className="min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#9CA3B0] active:text-white cursor-pointer"
+        >
+          <Sparkles className="w-4 h-4" />
+          <span>Motion</span>
+        </button>
+        <button
+          type="button"
+          onClick={onOpenVersions}
+          className="min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#9CA3B0] active:text-white cursor-pointer"
+        >
+          <History className="w-4 h-4" />
+          <span>Versions</span>
+        </button>
+        <a
+          href={BRAND.contactUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#9CA3B0] active:text-white"
+        >
+          <Mail className="w-4 h-4" />
+          <span>Contact</span>
+        </a>
+      </nav>
     </div>
   );
 }

@@ -48,15 +48,15 @@ export function TimelineBar({
   const progressPct = Math.max(0, Math.min(100, (currentTime / Math.max(0.01, timeline.totalDuration)) * 100));
 
   return (
-    <div className="shrink-0 bg-[#13161C] border-t border-[#242A36] px-4 py-3 flex flex-col gap-2.5">
+    <div className="shrink-0 bg-[#13161C] border-t border-[#242A36] px-3 sm:px-4 py-2 sm:py-3 flex flex-col gap-2">
       {/* Transport controls */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-1 sm:gap-1.5">
           <button
             type="button"
             title="Jump to start"
             onClick={() => onSeek(0)}
-            className="w-8 h-8 rounded-md flex items-center justify-center text-[#9BA5B7] hover:text-white hover:bg-[#202633] transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-8 sm:h-8 rounded-md flex items-center justify-center text-[#9BA5B7] hover:text-white hover:bg-[#202633] transition-colors cursor-pointer"
           >
             <SkipBack className="w-4 h-4" />
           </button>
@@ -64,7 +64,7 @@ export function TimelineBar({
             type="button"
             title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
             onClick={onTogglePlay}
-            className="w-9 h-9 rounded-md flex items-center justify-center bg-sky-500 hover:bg-sky-400 text-[#071018] transition-colors cursor-pointer"
+            className="w-10 h-10 sm:w-9 sm:h-9 rounded-md flex items-center justify-center bg-sky-500 hover:bg-sky-400 text-[#071018] transition-colors cursor-pointer"
           >
             {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
           </button>
@@ -72,7 +72,7 @@ export function TimelineBar({
             type="button"
             title="Jump to end"
             onClick={() => onSeek(timeline.totalDuration)}
-            className="w-8 h-8 rounded-md flex items-center justify-center text-[#9BA5B7] hover:text-white hover:bg-[#202633] transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-8 sm:h-8 rounded-md flex items-center justify-center text-[#9BA5B7] hover:text-white hover:bg-[#202633] transition-colors cursor-pointer"
           >
             <SkipForward className="w-4 h-4" />
           </button>
@@ -80,7 +80,7 @@ export function TimelineBar({
             type="button"
             title="Toggle loop"
             onClick={onToggleLoop}
-            className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-9 h-9 sm:w-8 sm:h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
               loop
                 ? 'text-sky-400 bg-sky-500/15'
                 : 'text-[#8B95A7] hover:text-white hover:bg-[#202633]'
@@ -90,19 +90,19 @@ export function TimelineBar({
           </button>
         </div>
 
-        <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
+        <div className="flex items-center gap-1.5 sm:gap-3 text-[11px] sm:text-xs font-mono tabular-nums">
           <span className="text-white font-medium">{formatTime(currentTime)}</span>
           <span className="text-[#4F5A6E]">/</span>
           <span className="text-[#8B95A7]">{formatTime(timeline.totalDuration)}</span>
         </div>
 
-        <div className="flex items-center gap-1 p-0.5 bg-[#0E1117] rounded-md border border-[#242A36]">
+        <div className="hidden xs:flex sm:flex items-center gap-0.5 sm:gap-1 p-0.5 bg-[#0E1117] rounded-md border border-[#242A36]">
           {[0.5, 1, 1.5, 2].map((sp) => (
             <button
               key={sp}
               type="button"
               onClick={() => onChangeSpeed(sp)}
-              className={`px-2 py-1 text-[11px] font-mono tabular-nums rounded transition-colors cursor-pointer ${
+              className={`px-1.5 sm:px-2 py-1 text-[10px] sm:text-[11px] font-mono tabular-nums rounded transition-colors cursor-pointer ${
                 playbackSpeed === sp
                   ? 'bg-[#252C3B] text-white font-medium'
                   : 'text-[#8B95A7] hover:text-[#E6E9EF]'
@@ -140,7 +140,7 @@ export function TimelineBar({
           if (e.key === 'ArrowRight') onSeek(Math.min(timeline.totalDuration, currentTime + 0.25));
           if (e.key === 'ArrowLeft') onSeek(Math.max(0, currentTime - 0.25));
         }}
-        className="relative h-12 w-full rounded-md bg-[#0E1117] border border-[#242A36] overflow-hidden cursor-ew-resize select-none"
+        className="relative h-10 sm:h-12 w-full rounded-md bg-[#0E1117] border border-[#242A36] overflow-hidden cursor-ew-resize select-none touch-none"
       >
         {/* Line start ticks */}
         {timeline.lines.map((line) => {

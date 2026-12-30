@@ -36,12 +36,13 @@ export function ExportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
     >
-      <div className="w-full max-w-lg rounded-lg bg-[#13161C] border border-[#2A3242] shadow-2xl overflow-hidden">
+      <div className="w-full sm:max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-lg bg-[#13161C] border border-[#2A3242] shadow-2xl pb-safe">
+        <div className="w-10 h-1 rounded-full bg-[#303848] mx-auto mt-2.5 sm:hidden" />
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#242A36]">
           <h2 id="export-modal-title" className="text-base font-semibold text-white">
             Export Code Animation Video
@@ -138,7 +139,7 @@ export function ExportModal({
             </p>
           ) : null}
 
-          <div className="flex items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <button
               type="button"
               onClick={onDownloadWav}
