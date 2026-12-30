@@ -1,0 +1,774 @@
+import {
+  Code2,
+  Cpu,
+  Download,
+  Maximize2,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  encodeWavBlob,
+  synthesizeTimelineAudio,
+  toAudioBuffer,
+} from './audioEngine.ts';
+import { ExportModal } from './components/ExportModal.tsx';
+import { InspectorPanels } from './components/InspectorPanels.tsx';
+import { TimelineBar } from './components/TimelineBar.tsx';
+import {
+  exportCodeVideo,
+  exportSnapshotPng,
+  type ExportProgress,
+  type ExportResult,
+} from './exporter.ts';
+import { CodeCanvasRenderer } from './renderer.ts';
+import { buildTimeline } from './timeline.ts';
+import {
+  decodeCustomAudioFile,
+  loadDefaultTypingSample,
+  synthesizeFromRecordedSample,
+  type RecordedSample,
+} from './sampleEngine.ts';
+import {
+  DEFAULT_CONFIG,
+  type InspectorTab,
+  type StudioConfig,
+} from './types.ts';
+
+const STORAGE_KEY = 'code_reel_studio_config_v2';
+
+function loadInitialConfig(): StudioConfig {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<StudioConfig>;
+    return { ...DEFAULT_CONFIG, ...parsed };
+  } catch {
+    return DEFAULT_CONFIG;
+  }
+}
+
+const TABS: Array<{ id: InspectorTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'code', label: 'Code', icon: Code2 },
+  { id: 'stage', label: 'Stage', icon: Maximize2 },
+  { id: 'motion', label: 'Motion', icon: Sparkles },
+  { id: 'audio', label: 'Audio', icon: Volume2 },
+  { id: 'cpu', label: 'CPU', icon: Cpu },
+];
+
+export default function App() {
+  const [config, setConfig] = useState<StudioConfig>(loadInitialConfig);
+  const [activeTab, setActiveTab] = useState<InspectorTab>('code');
+  const [currentTime, setCurrentTime] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [loop, setLoop] = useState(true);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [avgFrameMs, setAvgFrameMs] = useState(2.4);
+  const [fontsReady, setFontsReady] = useState(false);
+
+  const [recordedSample, setRecordedSample] = useState<RecordedSample | null>(null);
+  const [sampleStatus, setSampleStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+  const [exportResult, setExportResult] = useState<ExportResult | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rendererRef = useRef<CodeCanvasRenderer>(new CodeCanvasRenderer());
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const currentTimeRef = useRef(0);
+  const slowFramesRef = useRef(0);
+
+  // Live preview Web Audio state
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioSrcRef = useRef<AudioBufferSourceNode | null>(null);
+  const configRef = useRef(config);
+  configRef.current = config;
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const updateConfig = useCallback((patch: Partial<StudioConfig>) => {
+    setConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  // Persist user settings locally
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      } catch {
+        // ignore quota errors
+      }
+    }, 300);
+    return () => window.clearTimeout(id);
+  }, [config]);
+
+  // Pre-warm loaded web fonts so canvas text renders crisply immediately
+  useEffect(() => {
+    let active = true;
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (active) setFontsReady(true);
+      });
+    } else {
+      setFontsReady(true);
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Rebuild shared deterministic timeline when code or timing changes
+  const timeline = useMemo(() => buildTimeline(config), [
+    config.code,
+    config.animationStyle,
+    config.secondsPerLine,
+    config.pauseBetweenLines,
+    config.introDuration,
+    config.outroHold,
+    config.humanizeTiming,
+    config.seed,
+  ]);
+
+  // Load real /typing.mp3 recording on startup
+  useEffect(() => {
+    let alive = true;
+    setSampleStatus('loading');
+    loadDefaultTypingSample()
+      .then((sample) => {
+        if (!alive) return;
+        setRecordedSample(sample);
+        setSampleStatus('ready');
+      })
+      .catch(() => {
+        if (!alive) return;
+        setSampleStatus('error');
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handleUploadAudio = useCallback(
+    async (file: File) => {
+      setSampleStatus('loading');
+      try {
+        const sample = await decodeCustomAudioFile(file);
+        setRecordedSample(sample);
+        setSampleStatus('ready');
+        updateConfig({ soundProfile: 'real-sample' });
+        showToast(`Loaded ${file.name} (${sample.slices.length} keystrokes detected)`);
+      } catch {
+        setSampleStatus('error');
+        showToast('Could not decode that audio file.');
+      }
+    },
+    [showToast, updateConfig]
+  );
+
+  const handleResetSample = useCallback(() => {
+    setSampleStatus('loading');
+    loadDefaultTypingSample()
+      .then((sample) => {
+        setRecordedSample(sample);
+        setSampleStatus('ready');
+        showToast('Switched back to typing.mp3');
+      })
+      .catch(() => setSampleStatus('error'));
+  }, [showToast]);
+
+  // Synthesize audio & waveform peaks (debounced softly so typing stays ultra snappy)
+  const [debouncedAudioConfig, setDebouncedAudioConfig] = useState(config);
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedAudioConfig(config), 140);
+    return () => window.clearTimeout(id);
+  }, [
+    config.code,
+    config.animationStyle,
+    config.secondsPerLine,
+    config.pauseBetweenLines,
+    config.introDuration,
+    config.outroHold,
+    config.humanizeTiming,
+    config.seed,
+    config.soundProfile,
+    config.samplePlaybackMode,
+    config.masterVolume,
+    config.keyVolume,
+    config.enterVolume,
+    config.enableEnterKey,
+    config.enableIntroPop,
+    config.enableOutroChime,
+    config.enableAmbientPad,
+    config.ambientVolume,
+    config.pitchVariance,
+    config.sampleRate,
+  ]);
+
+  const synthesizedAudio = useMemo(() => {
+    const audioTimeline = buildTimeline(debouncedAudioConfig);
+    if (debouncedAudioConfig.soundProfile === 'real-sample' && recordedSample) {
+      return synthesizeFromRecordedSample(recordedSample, audioTimeline, debouncedAudioConfig, 128);
+    }
+    if (debouncedAudioConfig.soundProfile === 'real-sample') {
+      // Quiet empty track while typing.mp3 finishes decoding (never fall back to harsh synth!)
+      const len = Math.max(1, Math.floor(debouncedAudioConfig.sampleRate * audioTimeline.totalDuration));
+      return {
+        left: new Float32Array(len),
+        right: new Float32Array(len),
+        sampleRate: debouncedAudioConfig.sampleRate,
+        duration: audioTimeline.totalDuration,
+        peaks: new Array(128).fill(0),
+      };
+    }
+    return synthesizeTimelineAudio(audioTimeline, debouncedAudioConfig, 128);
+  }, [debouncedAudioConfig, recordedSample]);
+
+  const stopPreviewAudio = useCallback(() => {
+    if (audioSrcRef.current) {
+      try {
+        audioSrcRef.current.stop();
+        audioSrcRef.current.disconnect();
+      } catch {
+        // ignore already stopped
+      }
+      audioSrcRef.current = null;
+    }
+  }, []);
+
+  const startPreviewAudioAt = useCallback(
+    (offsetSec: number, speed: number) => {
+      stopPreviewAudio();
+      if (configRef.current.soundProfile === 'silent') return;
+      if (offsetSec >= synthesizedAudio.duration - 0.05) return;
+
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = toAudioBuffer(ctx, synthesizedAudio);
+      src.playbackRate.value = speed;
+      src.connect(ctx.destination);
+      src.start(0, Math.max(0, offsetSec));
+      audioSrcRef.current = src;
+    },
+    [stopPreviewAudio, synthesizedAudio]
+  );
+
+  // Clean up audio & object URLs on unmount
+  useEffect(() => {
+    return () => {
+      stopPreviewAudio();
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+      }
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, [stopPreviewAudio]);
+
+  useEffect(() => {
+    return () => {
+      if (exportResult?.url) {
+        URL.revokeObjectURL(exportResult.url);
+      }
+    };
+  }, [exportResult]);
+
+  // Draw a single frame whenever paused settings or seek time changes
+  const drawAtTime = useCallback(
+    (t: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return 0;
+      const ms = rendererRef.current.renderFrame(canvas, config, timeline, t, {
+        drawSafeZones: config.showSafeZones,
+        scale: config.previewScale,
+      });
+      return ms;
+    },
+    [config, timeline]
+  );
+
+  useEffect(() => {
+    const ms = drawAtTime(currentTimeRef.current);
+    if (ms > 0) {
+      setAvgFrameMs((prev) => prev * 0.75 + ms * 0.25);
+    }
+  }, [drawAtTime, fontsReady]);
+
+  // Keep playhead within total duration when timeline shrinks
+  useEffect(() => {
+    if (currentTimeRef.current > timeline.totalDuration) {
+      currentTimeRef.current = 0;
+      setCurrentTime(0);
+      rendererRef.current.resetScroll();
+    }
+  }, [timeline.totalDuration]);
+
+  // Smooth rAF playback loop with FPS pacing (CPU-aware!) and adaptive throttle guard
+  useEffect(() => {
+    if (!isPlaying) {
+      stopPreviewAudio();
+      return;
+    }
+
+    startPreviewAudioAt(currentTimeRef.current, playbackSpeed);
+
+    let rafId = 0;
+    let lastWall = performance.now();
+    let lastDrawWall = 0;
+    let rollingMs = avgFrameMs;
+    slowFramesRef.current = 0;
+    const minIntervalMs = 1000 / configRef.current.fps;
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.1, (now - lastWall) / 1000) * playbackSpeed;
+      lastWall = now;
+
+      let nextTime = currentTimeRef.current + dt;
+      if (nextTime >= timeline.totalDuration) {
+        if (loop) {
+          nextTime = 0;
+          rendererRef.current.resetScroll();
+          startPreviewAudioAt(0, playbackSpeed);
+        } else {
+          nextTime = timeline.totalDuration;
+          currentTimeRef.current = nextTime;
+          setCurrentTime(nextTime);
+          drawAtTime(nextTime);
+          setIsPlaying(false);
+          return;
+        }
+      }
+
+      currentTimeRef.current = nextTime;
+
+      if (now - lastDrawWall >= minIntervalMs - 1) {
+        lastDrawWall = now;
+        const ms = drawAtTime(nextTime);
+        rollingMs = rollingMs * 0.8 + ms * 0.2;
+        setAvgFrameMs(rollingMs);
+        setCurrentTime(nextTime);
+
+        // Adaptive CPU protection: if frames consistently exceed budget, gently lower preview scale
+        if (configRef.current.autoThrottlePreview && ms > minIntervalMs * 1.15) {
+          slowFramesRef.current++;
+          if (slowFramesRef.current >= 14 && configRef.current.previewScale > 0.5) {
+            slowFramesRef.current = 0;
+            const nextScale = configRef.current.previewScale === 1 ? 0.75 : 0.5;
+            updateConfig({ previewScale: nextScale });
+            showToast(`CPU guard adjusted preview scale to ${nextScale}× for smoother playback.`);
+          }
+        } else {
+          slowFramesRef.current = Math.max(0, slowFramesRef.current - 1);
+        }
+      }
+
+      rafId = requestAnimationFrame(frame);
+    };
+
+    rafId = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(rafId);
+      stopPreviewAudio();
+    };
+  }, [isPlaying, loop, playbackSpeed, timeline.totalDuration, drawAtTime, startPreviewAudioAt, stopPreviewAudio, updateConfig, showToast]);
+
+  const handleTogglePlay = useCallback(() => {
+    if (!isPlaying && currentTimeRef.current >= timeline.totalDuration - 0.05) {
+      currentTimeRef.current = 0;
+      setCurrentTime(0);
+      rendererRef.current.resetScroll();
+    }
+    setIsPlaying((p) => !p);
+  }, [isPlaying, timeline.totalDuration]);
+
+  const handleSeek = useCallback(
+    (timeSec: number) => {
+      const clamped = Math.max(0, Math.min(timeline.totalDuration, timeSec));
+      currentTimeRef.current = clamped;
+      setCurrentTime(clamped);
+      if (clamped === 0) rendererRef.current.resetScroll();
+      drawAtTime(clamped);
+      if (isPlaying) {
+        startPreviewAudioAt(clamped, playbackSpeed);
+      }
+    },
+    [timeline.totalDuration, drawAtTime, isPlaying, startPreviewAudioAt, playbackSpeed]
+  );
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inInput = tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT';
+      if (e.key === 'Escape' && exportOpen && !exporting) {
+        setExportOpen(false);
+        return;
+      }
+      if (inInput || exportOpen) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handleTogglePlay();
+      } else if (e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        handleSeek(0);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [exportOpen, exporting, handleTogglePlay, handleSeek]);
+
+  const handleDownloadWav = useCallback(() => {
+    const wavBlob = encodeWavBlob(synthesizedAudio);
+    const base = (config.filename || 'code-reel').replace(/[^\w-]+/g, '_');
+    const filename = `${base}_sfx.wav`;
+    const url = URL.createObjectURL(wavBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`Downloaded ${filename}`);
+  }, [synthesizedAudio, config.filename, showToast]);
+
+  const handleSnapshotPng = useCallback(() => {
+    exportSnapshotPng(config, timeline, currentTimeRef.current);
+    showToast('Saved current frame as PNG');
+  }, [config, timeline, showToast]);
+
+  const handleSaveProjectJson = useCallback(() => {
+    const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(config.filename || 'code-reel').replace(/[^\w-]+/g, '_')}_project.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Project configuration saved');
+  }, [config, showToast]);
+
+  const handleLoadProjectJson = useCallback(
+    (file: File | undefined) => {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result)) as Partial<StudioConfig>;
+          setConfig({ ...DEFAULT_CONFIG, ...parsed });
+          currentTimeRef.current = 0;
+          setCurrentTime(0);
+          rendererRef.current.resetScroll();
+          showToast(`Loaded ${file.name}`);
+        } catch {
+          showToast('Invalid project JSON file');
+        }
+      };
+      reader.readAsText(file);
+    },
+    [showToast]
+  );
+
+  const handleReset = useCallback(() => {
+    setIsPlaying(false);
+    setConfig(DEFAULT_CONFIG);
+    currentTimeRef.current = 0;
+    setCurrentTime(0);
+    rendererRef.current.resetScroll();
+    showToast('Workspace reset to defaults');
+  }, [showToast]);
+
+  const handleStartExport = useCallback(async () => {
+    setIsPlaying(false);
+    stopPreviewAudio();
+    setExportError(null);
+    if (exportResult?.url) {
+      URL.revokeObjectURL(exportResult.url);
+      setExportResult(null);
+    }
+    setExporting(true);
+    setExportProgress({
+      progress: 0,
+      currentTime: 0,
+      totalDuration: timeline.totalDuration,
+      framesRendered: 0,
+    });
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const freshAudio =
+        config.soundProfile === 'real-sample' && recordedSample
+          ? synthesizeFromRecordedSample(recordedSample, timeline, config, 128)
+          : synthesizeTimelineAudio(timeline, config, 128);
+      const res = await exportCodeVideo(
+        config,
+        timeline,
+        freshAudio,
+        (p) => setExportProgress(p),
+        controller.signal
+      );
+      setExportResult(res);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Export failed.';
+      if (message !== 'Export cancelled.') {
+        setExportError(message);
+      }
+    } finally {
+      setExporting(false);
+      abortRef.current = null;
+    }
+  }, [config, timeline, recordedSample, exportResult, stopPreviewAudio]);
+
+  const handleCancelExport = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
+
+  const budgetMs = 1000 / config.fps;
+  const cpuLabel =
+    avgFrameMs < budgetMs * 0.45
+      ? 'Low CPU'
+      : avgFrameMs < budgetMs * 0.8
+      ? 'Balanced CPU'
+      : 'Heavy CPU';
+
+  return (
+    <div className="h-screen w-full flex flex-col bg-[#0C0E12] text-[#E6E9EF] overflow-hidden">
+      {/* Top Bar Contract: exactly 3 zones separated by gap-8 */}
+      <header className="shrink-0 h-14 px-5 bg-[#13161C] border-b border-[#242A36] flex items-center justify-between gap-8">
+        {/* Zone 1: Single wordmark */}
+        <a
+          href="#top"
+          onClick={(e) => e.preventDefault()}
+          className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+        >
+          Code Reel Studio
+        </a>
+
+        {/* Zone 2: Clean single-line action links */}
+        <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-[#9BA5B7]">
+          <button
+            type="button"
+            onClick={handleDownloadWav}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Audio WAV
+          </button>
+          <button
+            type="button"
+            onClick={handleSnapshotPng}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Save PNG
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveProjectJson}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Save Project
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Open Project
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Reset
+          </button>
+        </nav>
+
+        {/* Zone 3: Single primary CTA */}
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setExportError(null);
+              setExportOpen(true);
+            }}
+            className="px-4 py-2 rounded-md bg-sky-500 hover:bg-sky-400 active:bg-sky-600 text-[#071018] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export Video
+          </button>
+        </div>
+      </header>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          handleLoadProjectJson(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Main Studio Workspace */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        {/* Left Inspector */}
+        <aside className="w-full lg:w-[360px] shrink-0 bg-[#13161C] border-b lg:border-b-0 lg:border-r border-[#242A36] flex flex-col min-h-0 max-h-[45vh] lg:max-h-none">
+          {/* Segmented inspector tab strip */}
+          <div className="shrink-0 grid grid-cols-5 border-b border-[#242A36] bg-[#101319]">
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors border-b-2 cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'border-sky-400 text-sky-300 bg-[#151A24]'
+                      : 'border-transparent text-[#8B95A7] hover:text-[#D6DCE6]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex-1 overflow-y-auto studio-scroll p-4">
+            <InspectorPanels
+              activeTab={activeTab}
+              config={config}
+              timeline={timeline}
+              avgFrameMs={avgFrameMs}
+              recordedSample={recordedSample}
+              sampleStatus={sampleStatus}
+              onUploadAudio={handleUploadAudio}
+              onResetSample={handleResetSample}
+              onChange={updateConfig}
+              onDownloadWav={handleDownloadWav}
+              onSnapshotPng={handleSnapshotPng}
+            />
+          </div>
+        </aside>
+
+        {/* Right Preview Stage + Timeline */}
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#0C0E12]">
+          {/* Stage quiet metadata strip (zero-pill unboxed typography) */}
+          <div className="shrink-0 px-5 py-2.5 border-b border-[#1A1F29] flex flex-wrap items-center justify-between gap-2 text-xs text-[#8B95A7] font-mono tabular-nums">
+            <div className="flex items-center gap-2">
+              <span>{config.width}×{config.height}</span>
+              <span aria-hidden="true">·</span>
+              <span>{config.fps} fps</span>
+              <span aria-hidden="true">·</span>
+              <span>{timeline.totalDuration.toFixed(1)}s</span>
+              <span aria-hidden="true">·</span>
+              <span className="capitalize">{config.animationStyle.replace('-', ' ')}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span>Preview {config.previewScale}×</span>
+              <span aria-hidden="true">·</span>
+              <span>{avgFrameMs.toFixed(1)} ms/f</span>
+              <span aria-hidden="true">·</span>
+              <span
+                className={
+                  cpuLabel === 'Low CPU'
+                    ? 'text-emerald-400'
+                    : cpuLabel === 'Balanced CPU'
+                    ? 'text-amber-400'
+                    : 'text-rose-400'
+                }
+              >
+                {cpuLabel}
+              </span>
+            </div>
+          </div>
+
+          {/* Live Canvas Preview Stage */}
+          <div className="flex-1 min-h-0 flex items-center justify-center p-4 lg:p-8 overflow-hidden relative">
+            <canvas
+              ref={canvasRef}
+              onClick={handleTogglePlay}
+              title="Click to play or pause"
+              className="max-w-full max-h-full w-auto h-auto rounded-md shadow-2xl border border-[#242A36] cursor-pointer bg-[#090B0F]"
+              style={{ aspectRatio: `${config.width} / ${config.height}` }}
+            />
+          </div>
+
+          {/* Bottom Timeline Scrubber */}
+          <TimelineBar
+            currentTime={currentTime}
+            timeline={timeline}
+            peaks={synthesizedAudio.peaks}
+            isPlaying={isPlaying}
+            loop={loop}
+            playbackSpeed={playbackSpeed}
+            onTogglePlay={handleTogglePlay}
+            onSeek={handleSeek}
+            onToggleLoop={() => setLoop((l) => !l)}
+            onChangeSpeed={(sp) => {
+              setPlaybackSpeed(sp);
+              if (isPlaying) {
+                startPreviewAudioAt(currentTimeRef.current, sp);
+              }
+            }}
+          />
+        </main>
+      </div>
+
+      {/* Export Modal */}
+      <ExportModal
+        open={exportOpen}
+        config={config}
+        timeline={timeline}
+        exporting={exporting}
+        progress={exportProgress}
+        result={exportResult}
+        error={exportError}
+        onStartExport={handleStartExport}
+        onCancelExport={handleCancelExport}
+        onDownloadWav={handleDownloadWav}
+        onClose={() => setExportOpen(false)}
+      />
+
+      {/* Toast Feedback */}
+      {toast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-md bg-[#1D2432] border border-[#323E54] text-xs font-medium text-[#E6E9EF] shadow-xl"
+        >
+          {toast}
+        </div>
+      ) : null}
+    </div>
+  );
+}

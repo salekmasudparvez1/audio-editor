@@ -1,0 +1,5 @@
+{
+  "name": "Code Reel SFX Generator",
+  "description": "Paste your code, adjust typing speed to match your Figma Motion Beta timeline, and download the synced WAV audio.",
+  "requestFramePermissions": []
+}
