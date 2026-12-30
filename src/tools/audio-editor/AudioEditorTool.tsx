@@ -60,9 +60,10 @@ const TABS: Array<{ id: InspectorTab; label: string; icon: React.ComponentType<{
 
 interface AudioEditorToolProps {
   onBackHome: () => void;
+  onOpenMotionEditor: () => void;
 }
 
-export function AudioEditorTool({ onBackHome }: AudioEditorToolProps) {
+export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorToolProps) {
   const [config, setConfig] = useState<StudioConfig>(loadInitialConfig);
   const [activeTab, setActiveTab] = useState<InspectorTab>('code');
   const [currentTime, setCurrentTime] = useState(0);
@@ -585,6 +586,17 @@ export function AudioEditorTool({ onBackHome }: AudioEditorToolProps) {
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Home
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              stopPreviewAudio();
+              setIsPlaying(false);
+              onOpenMotionEditor();
+            }}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Motion UI
           </button>
           <button
             type="button"
