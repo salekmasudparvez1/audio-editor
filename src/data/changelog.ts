@@ -1,6 +1,6 @@
 export type ChangeType = 'added' | 'fixed' | 'improved';
 
-export type ChangeArea = 'code-editor' | 'motion-editor' | 'vector-editor' | 'audio' | 'mobile' | 'ui' | 'platform';
+export type ChangeArea = 'code-editor' | 'motion-editor' | 'vector-editor' | 'pdf-converter' | 'audio' | 'mobile' | 'ui' | 'platform';
 
 export interface ChangeEntry {
   type: ChangeType;
@@ -18,12 +18,13 @@ export interface ReleaseVersion {
   changes: ChangeEntry[];
 }
 
-export const CURRENT_VERSION = 'v1.7.0';
+export const CURRENT_VERSION = 'v1.8.0';
 
 export const AREA_LABELS: Record<ChangeArea, string> = {
   'code-editor': 'Code Editor',
   'motion-editor': 'Motion UI',
   'vector-editor': 'Vector Motion',
+  'pdf-converter': 'PDF Converter',
   audio: 'Sound',
   mobile: 'Mobile',
   ui: 'Interface',
@@ -32,11 +33,46 @@ export const AREA_LABELS: Record<ChangeArea, string> = {
 
 export const RELEASES: ReleaseVersion[] = [
   {
+    version: 'v1.8.0',
+    date: 'Jan 1, 2027',
+    title: 'PDF to Image Converter & Smart Compression',
+    note: 'Launched our fourth browser tool — a fast, zero-upload PDF to image studio with accurate print-intent rendering, smart Target KB compression, and batch ZIP downloads.',
+    isCurrent: true,
+    changes: [
+      {
+        type: 'added',
+        area: 'pdf-converter',
+        summary: 'Launched 04. PDF to Image Converter & Compressor at #/pdf (alias #/tools/pdf-to-image).',
+        detail: 'Powered by offline-bundled PDF.js v6 with high-accuracy print rendering, drag-and-drop import, and an instant 3-page sample PDF generator for testing.',
+      },
+      {
+        type: 'added',
+        area: 'pdf-converter',
+        summary: 'Added WebP, JPG, and PNG export at 72, 144, 216, or 300 DPI with optional max-width caps.',
+      },
+      {
+        type: 'added',
+        area: 'pdf-converter',
+        summary: 'Built a smart compression system with Balanced, Compact, Maximum, Custom quality, and Target KB auto-compression.',
+        detail: 'Target KB mode binary-searches optimal quality per page and applies gentle proportional downscaling only when needed, alongside Grayscale and transparent background modes.',
+      },
+      {
+        type: 'added',
+        area: 'pdf-converter',
+        summary: 'Added page range selection (e.g. 1-3, 5, 8-end), password-protected PDF unlock modal, fullscreen page preview, per-page % saved readout, and batch ZIP download.',
+      },
+      {
+        type: 'improved',
+        area: 'ui',
+        summary: 'Updated Parvez Studio home page to a balanced 2×2 grid for 4 live tools with a PDF preview tab and quick switcher links across editors.',
+      },
+    ],
+  },
+  {
     version: 'v1.7.0',
     date: 'Jan 1, 2027',
     title: 'Vector Smart Animation Editor',
     note: 'Launched our third flagship tool — a fast, zero-signup browser studio for turning SVG shapes, arrows, and callouts into crisp 60 fps motion graphics.',
-    isCurrent: true,
     changes: [
       {
         type: 'added',

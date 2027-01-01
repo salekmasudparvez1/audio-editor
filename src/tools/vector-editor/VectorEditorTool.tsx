@@ -65,6 +65,7 @@ interface VectorEditorToolProps {
   onBackHome: () => void;
   onOpenCodeEditor?: () => void;
   onOpenMotionEditor?: () => void;
+  onOpenPdfConverter?: () => void;
 }
 
 const SHAPE_ICONS: Record<VectorShapeKind, typeof Square> = {
@@ -114,6 +115,7 @@ export function VectorEditorTool({
   onBackHome,
   onOpenCodeEditor,
   onOpenMotionEditor,
+  onOpenPdfConverter,
 }: VectorEditorToolProps) {
   const [project, setProject] = useState<VectorProject>(loadInitialProject);
   const [past, setPast] = useState<VectorProject[]>([]);
@@ -727,6 +729,15 @@ export function VectorEditorTool({
           <span className="px-2.5 py-1 rounded text-[11px] bg-orange-500/20 text-orange-200 font-medium">
             Vector Motion
           </span>
+          {onOpenPdfConverter ? (
+            <button
+              type="button"
+              onClick={onOpenPdfConverter}
+              className="px-2.5 py-1 rounded text-[11px] text-[#9CA3B0] hover:text-white hover:bg-[#232732] cursor-pointer"
+            >
+              PDF Tool
+            </button>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-1.5">

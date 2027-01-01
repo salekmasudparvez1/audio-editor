@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Cpu,
   Download,
+  FileText,
   Film,
   Layers,
   MoreHorizontal,
@@ -141,11 +142,12 @@ interface MotionEditorToolProps {
   onBackHome: () => void;
   onOpenCodeEditor: () => void;
   onOpenVectorEditor?: () => void;
+  onOpenPdfConverter?: () => void;
 }
 
 type MobileSheetMode = 'split' | 'expanded' | 'collapsed';
 
-export function MotionEditorTool({ onBackHome, onOpenCodeEditor, onOpenVectorEditor }: MotionEditorToolProps) {
+export function MotionEditorTool({ onBackHome, onOpenCodeEditor, onOpenVectorEditor, onOpenPdfConverter }: MotionEditorToolProps) {
   const [config, setConfig] = useState<MotionConfig>(loadConfig);
   const [activeTab, setActiveTab] = useState<MotionInspectorTab>('scene');
   const [currentTime, setCurrentTime] = useState(0);
@@ -512,6 +514,19 @@ export function MotionEditorTool({ onBackHome, onOpenCodeEditor, onOpenVectorEdi
               Vector Motion
             </button>
           ) : null}
+          {onOpenPdfConverter ? (
+            <button
+              type="button"
+              onClick={() => {
+                stopAudio();
+                setIsPlaying(false);
+                onOpenPdfConverter();
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              PDF Tool
+            </button>
+          ) : null}
           <button type="button" onClick={handleDownloadWav} className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
             Audio WAV
           </button>
@@ -584,6 +599,20 @@ export function MotionEditorTool({ onBackHome, onOpenCodeEditor, onOpenVectorEdi
                 className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
               >
                 <Shapes className="w-3.5 h-3.5 text-orange-400" /> Vector Motion Editor
+              </button>
+            ) : null}
+            {onOpenPdfConverter ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  stopAudio();
+                  setIsPlaying(false);
+                  onOpenPdfConverter();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-orange-400" /> PDF to Image Tool
               </button>
             ) : null}
             <button

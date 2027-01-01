@@ -1,5 +1,5 @@
 export interface StudioToolMeta {
-  id: 'audio-editor' | 'motion-editor' | 'vector-editor';
+  id: 'audio-editor' | 'motion-editor' | 'vector-editor' | 'pdf-converter';
   name: string;
   shortName: string;
   tagline: string;
@@ -77,6 +77,23 @@ export const STUDIO_TOOLS: StudioToolMeta[] = [
       'Multi-layer timeline with keyframes, stroke draw, and path morphing',
       '7 paired motion SFX triggers plus standalone stereo WAV stem',
       'Export WebM, MP4 (when supported), Animated SVG, PNG, or JSON',
+    ],
+  },
+  {
+    id: 'pdf-converter',
+    name: 'PDF to Image Converter & Compressor',
+    shortName: 'PDF Tool',
+    tagline: 'Convert PDFs to crisp, lightweight images right in your browser.',
+    description:
+      'Turn PDF pages into WebP, JPG, or PNG images up to 300 DPI with zero uploads. Dial in Balanced, Compact, or Target KB smart compression, unlock password PDFs, select page ranges, and download a single ZIP.',
+    category: 'PDF Tools',
+    route: '#/pdf',
+    status: 'live',
+    highlights: [
+      'WebP, JPG, and PNG export at 72, 144, 216, or 300 DPI',
+      'Smart Target KB binary-search compressor & Grayscale mode',
+      'Page range selector (1-3, 5, 8-end) & password PDF unlock',
+      'Instant 3-page sample PDF and local batch ZIP download',
     ],
   },
 ];

@@ -3,14 +3,24 @@ import { LandingPage } from './pages/LandingPage.tsx';
 import { VersionsPage } from './pages/VersionsPage.tsx';
 import { AudioEditorTool } from './tools/audio-editor/AudioEditorTool.tsx';
 import { MotionEditorTool } from './tools/motion-editor/MotionEditorTool.tsx';
+import { PdfConverterTool } from './tools/pdf-converter/PdfConverterTool.tsx';
 import { VectorEditorTool } from './tools/vector-editor/VectorEditorTool.tsx';
 
-type AppRoute = 'home' | 'editor' | 'motion' | 'vector' | 'versions';
+type AppRoute = 'home' | 'editor' | 'motion' | 'vector' | 'pdf' | 'versions';
 
 function parseHashRoute(): AppRoute {
   const hash = window.location.hash.toLowerCase();
   if (hash === '#/versions' || hash === '#versions' || hash.startsWith('#/versions/')) {
     return 'versions';
+  }
+  if (
+    hash === '#/pdf' ||
+    hash === '#pdf' ||
+    hash.startsWith('#/pdf/') ||
+    hash === '#/tools/pdf-to-image' ||
+    hash.startsWith('#/tools/pdf-to-image/')
+  ) {
+    return 'pdf';
   }
   if (
     hash === '#/vector' ||
@@ -43,6 +53,8 @@ export default function App() {
     const targetHash =
       next === 'versions'
         ? '#/versions'
+        : next === 'pdf'
+        ? '#/pdf'
         : next === 'vector'
         ? '#/vector'
         : next === 'motion'
@@ -63,6 +75,7 @@ export default function App() {
         onBackHome={() => navigate('home')}
         onOpenMotionEditor={() => navigate('motion')}
         onOpenVectorEditor={() => navigate('vector')}
+        onOpenPdfConverter={() => navigate('pdf')}
       />
     );
   }
@@ -73,6 +86,7 @@ export default function App() {
         onBackHome={() => navigate('home')}
         onOpenCodeEditor={() => navigate('editor')}
         onOpenVectorEditor={() => navigate('vector')}
+        onOpenPdfConverter={() => navigate('pdf')}
       />
     );
   }
@@ -83,6 +97,18 @@ export default function App() {
         onBackHome={() => navigate('home')}
         onOpenCodeEditor={() => navigate('editor')}
         onOpenMotionEditor={() => navigate('motion')}
+        onOpenPdfConverter={() => navigate('pdf')}
+      />
+    );
+  }
+
+  if (route === 'pdf') {
+    return (
+      <PdfConverterTool
+        onBackHome={() => navigate('home')}
+        onOpenCodeEditor={() => navigate('editor')}
+        onOpenMotionEditor={() => navigate('motion')}
+        onOpenVectorEditor={() => navigate('vector')}
       />
     );
   }
@@ -94,6 +120,7 @@ export default function App() {
         onLaunchEditor={() => navigate('editor')}
         onLaunchMotion={() => navigate('motion')}
         onLaunchVector={() => navigate('vector')}
+        onLaunchPdf={() => navigate('pdf')}
       />
     );
   }
@@ -103,6 +130,7 @@ export default function App() {
       onLaunchEditor={() => navigate('editor')}
       onLaunchMotion={() => navigate('motion')}
       onLaunchVector={() => navigate('vector')}
+      onLaunchPdf={() => navigate('pdf')}
       onOpenVersions={() => navigate('versions')}
     />
   );

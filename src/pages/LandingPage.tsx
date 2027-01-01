@@ -6,6 +6,7 @@ import {
   Code2,
   Copy,
   Download,
+  FileText,
   History,
   Home,
   Mail,
@@ -36,6 +37,7 @@ interface LandingPageProps {
   onLaunchEditor: () => void;
   onLaunchMotion: () => void;
   onLaunchVector: () => void;
+  onLaunchPdf: () => void;
   onOpenVersions: () => void;
 }
 
@@ -71,7 +73,7 @@ const REASONS = [
     index: '04.',
     title: 'Built to keep growing',
     description:
-      'All three editors share one calm studio shell so you never have to relearn the interface. Every new feature and fix is written down plainly in the version log.',
+      'All four tools share one calm studio shell so you never have to relearn the interface. Every new feature and fix is written down plainly in the version log.',
     span: 'lg:col-span-2',
   },
 ];
@@ -130,6 +132,34 @@ function ToolMiniPreview({ id }: { id: StudioToolMeta['id'] }) {
     );
   }
 
+  if (id === 'pdf-converter') {
+    return (
+      <div className="rounded-lg bg-[#0D0F14] border border-[#222631] p-3 overflow-hidden flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-11 h-14 rounded-md bg-[#181B24] border border-white/10 flex flex-col items-center justify-center shrink-0">
+            <FileText className="w-4 h-4 text-orange-400" />
+            <span className="text-[8px] font-mono text-[#9CA3B0] mt-0.5">PDF</span>
+          </div>
+          <ArrowRight className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+          <div className="flex items-center gap-1.5">
+            <div className="px-2 py-2.5 rounded-md bg-[#161922] border border-emerald-500/35 text-center">
+              <div className="text-[9px] font-mono font-bold text-emerald-300">WEBP</div>
+              <div className="text-[8px] text-[#8B95A7]">148 KB</div>
+            </div>
+            <div className="px-2 py-2.5 rounded-md bg-[#161922] border border-white/10 text-center">
+              <div className="text-[9px] font-mono font-bold text-[#D8DEE9]">JPG</div>
+              <div className="text-[8px] text-[#8B95A7]">-62%</div>
+            </div>
+          </div>
+        </div>
+        <div className="text-right hidden sm:block shrink-0">
+          <div className="text-[10px] font-mono text-orange-300">300 DPI</div>
+          <div className="text-[9px] text-[#7D8594]">ZIP Ready</div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-lg bg-[#0D0F14] border border-[#222631] p-2.5 overflow-hidden">
       <svg viewBox="0 0 280 96" className="w-full h-[84px]" aria-hidden="true">
@@ -168,11 +198,11 @@ function ToolMiniPreview({ id }: { id: StudioToolMeta['id'] }) {
   );
 }
 
-export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, onOpenVersions }: LandingPageProps) {
+export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, onLaunchPdf, onOpenVersions }: LandingPageProps) {
   const liveTools = getLiveTools();
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [previewMode, setPreviewMode] = useState<'vector' | 'motion' | 'code'>('vector');
+  const [previewMode, setPreviewMode] = useState<'pdf' | 'vector' | 'motion' | 'code'>('pdf');
   const latestReleases = RELEASES.slice(0, 3);
 
   const handleCopyEmail = async () => {
@@ -268,6 +298,17 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, on
               type="button"
               onClick={() => {
                 setMobileNavOpen(false);
+                onLaunchPdf();
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-[#D6DCE6] hover:bg-[#1C1F28] flex items-center justify-between cursor-pointer"
+            >
+              <span>PDF to Image Tool</span>
+              <span className="font-mono text-xs text-emerald-300">New</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
                 onOpenVersions();
               }}
               className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-[#D6DCE6] hover:bg-[#1C1F28] flex items-center justify-between cursor-pointer"
@@ -317,7 +358,7 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, on
                     {CURRENT_VERSION}
                   </button>
                   <span aria-hidden="true">·</span>
-                  <span>3 free browser editors</span>
+                  <span>4 free browser tools</span>
                 </div>
 
                 <h1
@@ -364,6 +405,7 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, on
                   <div className="flex items-center gap-1 p-1 bg-[#15171C] rounded-lg border border-[#23262F]">
                     {(
                       [
+                        { id: 'pdf', label: 'PDF' },
                         { id: 'vector', label: 'Vector' },
                         { id: 'motion', label: 'Motion UI' },
                         { id: 'code', label: 'Code Reel' },
@@ -373,7 +415,7 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, on
                         key={tab.id}
                         type="button"
                         onClick={() => setPreviewMode(tab.id)}
-                        className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                           previewMode === tab.id ? 'bg-[#252934] text-white' : 'text-[#9CA3B0] hover:text-white'
                         }`}
                       >
@@ -384,7 +426,48 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, on
                   <span className="hidden sm:inline text-[11px] text-[#7D8594]">Tap preview</span>
                 </div>
 
-                {previewMode === 'vector' ? (
+                {previewMode === 'pdf' ? (
+                  <button
+                    type="button"
+                    onClick={onLaunchPdf}
+                    className="group w-full text-left rounded-xl bg-[#15171C] border border-[#252934] hover:border-orange-500/60 transition-colors overflow-hidden cursor-pointer p-5 space-y-3 bg-[radial-gradient(circle_at_78%_18%,rgba(249,115,22,0.16),transparent_60%)]"
+                    aria-label="Open PDF to Image Converter & Compressor"
+                  >
+                    <div className="rounded-lg bg-[#0D0F14] border border-[#232732] p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-8 h-10 rounded bg-[#181B24] border border-orange-500/40 flex items-center justify-center shrink-0">
+                            <FileText className="w-4 h-4 text-orange-400" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-white truncate">slides-deck.pdf</div>
+                            <div className="text-[10px] font-mono text-[#8B95A7]">3 pages · 1.8 MB</div>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-mono text-emerald-300 font-semibold shrink-0">-68%</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { label: 'p.01', fmt: 'WEBP', size: '184 KB' },
+                          { label: 'p.02', fmt: 'WEBP', size: '212 KB' },
+                          { label: 'p.03', fmt: 'WEBP', size: '168 KB' },
+                        ].map((p) => (
+                          <div key={p.label} className="rounded-md bg-[#161A24] border border-[#272D3B] p-2.5 text-center space-y-1">
+                            <div className="text-[10px] font-mono text-orange-300">{p.fmt}</div>
+                            <div className="text-[11px] font-semibold text-white">{p.label}</div>
+                            <div className="text-[9px] font-mono text-[#8B95A7] tabular-nums">{p.size}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="pt-1 flex items-center justify-between text-[11px] text-[#9CA3B0]">
+                      <span>300 DPI · Target KB · Batch ZIP</span>
+                      <span className="text-orange-300 font-medium group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-1 whitespace-nowrap">
+                        Open <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </button>
+                ) : previewMode === 'vector' ? (
                   <button
                     type="button"
                     onClick={onLaunchVector}
@@ -542,10 +625,12 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, on
               </span>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {liveTools.map((tool, index) => {
                 const onOpen =
-                  tool.id === 'vector-editor'
+                  tool.id === 'pdf-converter'
+                    ? onLaunchPdf
+                    : tool.id === 'vector-editor'
                     ? onLaunchVector
                     : tool.id === 'motion-editor'
                     ? onLaunchMotion
@@ -554,7 +639,7 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, on
                   <article
                     key={tool.id}
                     className={`rounded-xl bg-[#15171C] border p-5 sm:p-6 flex flex-col justify-between gap-5 transition-colors hover:border-orange-500/45 ${
-                      tool.id === 'vector-editor' ? 'border-orange-500/35' : 'border-[#23262F]'
+                      tool.id === 'pdf-converter' ? 'border-orange-500/35' : 'border-[#23262F]'
                     }`}
                   >
                     <div className="space-y-4">
@@ -564,7 +649,7 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, on
                           <span aria-hidden="true">·</span>
                           <span>{tool.category}</span>
                         </div>
-                        {tool.id === 'vector-editor' ? (
+                        {tool.id === 'pdf-converter' ? (
                           <span className="text-[11px] font-medium text-orange-300">New in {CURRENT_VERSION}</span>
                         ) : null}
                       </div>
@@ -857,6 +942,9 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, on
             </button>
             <button type="button" onClick={onLaunchVector} className="hover:text-white transition-colors cursor-pointer">
               Vector Motion
+            </button>
+            <button type="button" onClick={onLaunchPdf} className="hover:text-white transition-colors cursor-pointer">
+              PDF Tool
             </button>
             <button type="button" onClick={onOpenVersions} className="hover:text-white transition-colors cursor-pointer">
               Versions

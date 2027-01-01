@@ -26,6 +26,7 @@ interface VersionsPageProps {
   onLaunchEditor: () => void;
   onLaunchMotion: () => void;
   onLaunchVector?: () => void;
+  onLaunchPdf?: () => void;
 }
 
 type TypeFilter = 'all' | ChangeType;
@@ -49,7 +50,7 @@ const TYPE_META: Record<ChangeType, { label: string; colorClass: string; dotClas
   },
 };
 
-export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLaunchVector }: VersionsPageProps) {
+export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLaunchVector, onLaunchPdf }: VersionsPageProps) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [areaFilter, setAreaFilter] = useState<AreaFilter>('all');
   const stats = useMemo(() => getChangeStats(), []);
@@ -115,6 +116,15 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLau
                 Vector Motion
               </button>
             ) : null}
+            {onLaunchPdf ? (
+              <button
+                type="button"
+                onClick={onLaunchPdf}
+                className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                PDF Tool
+              </button>
+            ) : null}
             <a
               href={BRAND.contactUrl}
               target="_blank"
@@ -128,7 +138,7 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLau
 
           <button
             type="button"
-            onClick={onLaunchVector ?? onLaunchMotion}
+            onClick={onLaunchPdf ?? onLaunchVector ?? onLaunchMotion}
             className="px-3.5 sm:px-4 h-9 rounded-md bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Try Latest
@@ -164,7 +174,7 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLau
           </h1>
 
           <p className="text-sm sm:text-base text-[#A3AAB8] leading-relaxed max-w-2xl">
-            I keep this log plain and honest so you can always see what was added, what broke and got fixed, and how all three editors have grown over time.
+            I keep this log plain and honest so you can always see what was added, what broke and got fixed, and how all four tools have grown over time.
           </p>
 
           {/* Quiet unboxed summary figures */}
@@ -389,6 +399,11 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLau
             {onLaunchVector ? (
               <button type="button" onClick={onLaunchVector} className="hover:text-white transition-colors cursor-pointer">
                 Vector Motion
+              </button>
+            ) : null}
+            {onLaunchPdf ? (
+              <button type="button" onClick={onLaunchPdf} className="hover:text-white transition-colors cursor-pointer">
+                PDF Tool
               </button>
             ) : null}
             <a href={BRAND.githubRepo} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
