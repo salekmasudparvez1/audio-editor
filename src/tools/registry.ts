@@ -1,5 +1,5 @@
 export interface StudioToolMeta {
-  id: 'audio-editor' | 'motion-editor';
+  id: 'audio-editor' | 'motion-editor' | 'vector-editor';
   name: string;
   shortName: string;
   tagline: string;
@@ -60,6 +60,23 @@ export const STUDIO_TOOLS: StudioToolMeta[] = [
       'Drag elements directly on the canvas with snap guides',
       'Paired whoosh, pop, click, toggle, impact, and chime sounds',
       'Works smoothly on phones with a touch-friendly sheet layout',
+    ],
+  },
+  {
+    id: 'vector-editor',
+    name: 'Vector Smart Animation Editor',
+    shortName: 'Vector Motion',
+    tagline: 'Turn SVGs, arrows, and diagrams into crisp 60 fps motion graphics.',
+    description:
+      'Resolution-independent SVG stage for creators and educators. Import SVGs, draw self-revealing arrows and highlights, morph paths with custom bézier easing, and export transparent WebM or looping Animated SVG.',
+    category: 'Vector Motion',
+    route: '#/vector',
+    status: 'live',
+    highlights: [
+      'Safe-zone overlays, chroma key, and transparent alpha export',
+      'Multi-layer timeline with keyframes, stroke draw, and path morphing',
+      '7 paired motion SFX triggers plus standalone stereo WAV stem',
+      'Export WebM, MP4 (when supported), Animated SVG, PNG, or JSON',
     ],
   },
 ];

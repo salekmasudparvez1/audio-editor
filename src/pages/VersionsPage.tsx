@@ -24,6 +24,7 @@ interface VersionsPageProps {
   onBackHome: () => void;
   onLaunchEditor: () => void;
   onLaunchMotion: () => void;
+  onLaunchVector?: () => void;
 }
 
 type TypeFilter = 'all' | ChangeType;
@@ -47,7 +48,7 @@ const TYPE_META: Record<ChangeType, { label: string; colorClass: string; dotClas
   },
 };
 
-export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion }: VersionsPageProps) {
+export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLaunchVector }: VersionsPageProps) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [areaFilter, setAreaFilter] = useState<AreaFilter>('all');
   const stats = useMemo(() => getChangeStats(), []);
@@ -104,6 +105,15 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion }: Ver
             >
               Motion UI
             </button>
+            {onLaunchVector ? (
+              <button
+                type="button"
+                onClick={onLaunchVector}
+                className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Vector Motion
+              </button>
+            ) : null}
             <a
               href={BRAND.contactUrl}
               target="_blank"
@@ -117,7 +127,7 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion }: Ver
 
           <button
             type="button"
-            onClick={onLaunchMotion}
+            onClick={onLaunchVector ?? onLaunchMotion}
             className="px-3.5 sm:px-4 h-9 rounded-md bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Try Latest
@@ -375,6 +385,11 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion }: Ver
             <button type="button" onClick={onLaunchMotion} className="hover:text-white transition-colors cursor-pointer">
               Motion UI
             </button>
+            {onLaunchVector ? (
+              <button type="button" onClick={onLaunchVector} className="hover:text-white transition-colors cursor-pointer">
+                Vector Motion
+              </button>
+            ) : null}
             <a href={BRAND.githubRepo} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
               GitHub
             </a>

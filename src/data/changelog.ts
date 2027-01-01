@@ -1,6 +1,6 @@
 export type ChangeType = 'added' | 'fixed' | 'improved';
 
-export type ChangeArea = 'code-editor' | 'motion-editor' | 'audio' | 'mobile' | 'ui' | 'platform';
+export type ChangeArea = 'code-editor' | 'motion-editor' | 'vector-editor' | 'audio' | 'mobile' | 'ui' | 'platform';
 
 export interface ChangeEntry {
   type: ChangeType;
@@ -18,11 +18,12 @@ export interface ReleaseVersion {
   changes: ChangeEntry[];
 }
 
-export const CURRENT_VERSION = 'v1.6.0';
+export const CURRENT_VERSION = 'v1.7.0';
 
 export const AREA_LABELS: Record<ChangeArea, string> = {
   'code-editor': 'Code Editor',
   'motion-editor': 'Motion UI',
+  'vector-editor': 'Vector Motion',
   audio: 'Sound',
   mobile: 'Mobile',
   ui: 'Interface',
@@ -31,11 +32,52 @@ export const AREA_LABELS: Record<ChangeArea, string> = {
 
 export const RELEASES: ReleaseVersion[] = [
   {
+    version: 'v1.7.0',
+    date: 'Jan 1, 2027',
+    title: 'Vector Smart Animation Editor',
+    note: 'Launched our third flagship tool — a fast, zero-signup browser studio for turning SVG shapes, arrows, and callouts into crisp 60 fps motion graphics.',
+    isCurrent: true,
+    changes: [
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Launched 03. Vector Smart Animation Editor at #/vector (alias #/tools/vector-motion).',
+        detail: 'Includes aspect presets (9:16, 16:9, 1:1, 4:5, custom), toggleable Reels/Shorts/TikTok safe zones, transparent alpha checkerboard, and chroma-key green/blue backgrounds.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added 11 vector primitives, safe SVG paste & drag-and-drop import, 5 creator templates, and a persistent Quick Brand Kit.',
+        detail: 'Imported SVGs are automatically normalized to viewBox and sanitized via DOMParser to strip unsafe tags or handlers.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Built a multi-layer Smart Timeline with diamond keyframes, stroke draw reveal, path morphing, and an interactive cubic-bézier curve editor.',
+        detail: 'Includes 7 one-click motion presets (Pop In, Float, Slide & Fade, Pulse, Draw On, Wiggle, Morph Loop), beat marker snapping, and Undo/Redo shortcuts.',
+      },
+      {
+        type: 'added',
+        area: 'audio',
+        summary: 'Paired 7 zero-latency motion SFX (whoosh, pop, click, tick, chime, impact, marker-swoosh) directly to keyframes with WAV stem export.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added local export suite with Eco/Balanced/Studio presets, transparent WebM, MP4 fallback, looping Animated SVG, PNG/SVG stills, and JSON Save/Load.',
+      },
+      {
+        type: 'improved',
+        area: 'ui',
+        summary: 'Updated Parvez Studio home page to showcase 3 live tools with a Vector preview tab and responsive 3-column grid.',
+      },
+    ],
+  },
+  {
     version: 'v1.6.0',
     date: 'Dec 30, 2026',
     title: 'Version log, friendlier UI, editable shapes & mobile app layout',
     note: 'A big polish pass to make the whole site feel calmer, more human, and genuinely comfortable to edit on a phone as well as a laptop.',
-    isCurrent: true,
     changes: [
       {
         type: 'added',

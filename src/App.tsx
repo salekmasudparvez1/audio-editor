@@ -3,13 +3,23 @@ import { LandingPage } from './pages/LandingPage.tsx';
 import { VersionsPage } from './pages/VersionsPage.tsx';
 import { AudioEditorTool } from './tools/audio-editor/AudioEditorTool.tsx';
 import { MotionEditorTool } from './tools/motion-editor/MotionEditorTool.tsx';
+import { VectorEditorTool } from './tools/vector-editor/VectorEditorTool.tsx';
 
-type AppRoute = 'home' | 'editor' | 'motion' | 'versions';
+type AppRoute = 'home' | 'editor' | 'motion' | 'vector' | 'versions';
 
 function parseHashRoute(): AppRoute {
   const hash = window.location.hash.toLowerCase();
   if (hash === '#/versions' || hash === '#versions' || hash.startsWith('#/versions/')) {
     return 'versions';
+  }
+  if (
+    hash === '#/vector' ||
+    hash === '#vector' ||
+    hash.startsWith('#/vector/') ||
+    hash === '#/tools/vector-motion' ||
+    hash.startsWith('#/tools/vector-motion/')
+  ) {
+    return 'vector';
   }
   if (hash === '#/motion' || hash === '#motion' || hash.startsWith('#/motion/')) {
     return 'motion';
@@ -33,6 +43,8 @@ export default function App() {
     const targetHash =
       next === 'versions'
         ? '#/versions'
+        : next === 'vector'
+        ? '#/vector'
         : next === 'motion'
         ? '#/motion'
         : next === 'editor'
@@ -50,6 +62,7 @@ export default function App() {
       <AudioEditorTool
         onBackHome={() => navigate('home')}
         onOpenMotionEditor={() => navigate('motion')}
+        onOpenVectorEditor={() => navigate('vector')}
       />
     );
   }
@@ -59,6 +72,17 @@ export default function App() {
       <MotionEditorTool
         onBackHome={() => navigate('home')}
         onOpenCodeEditor={() => navigate('editor')}
+        onOpenVectorEditor={() => navigate('vector')}
+      />
+    );
+  }
+
+  if (route === 'vector') {
+    return (
+      <VectorEditorTool
+        onBackHome={() => navigate('home')}
+        onOpenCodeEditor={() => navigate('editor')}
+        onOpenMotionEditor={() => navigate('motion')}
       />
     );
   }
@@ -69,6 +93,7 @@ export default function App() {
         onBackHome={() => navigate('home')}
         onLaunchEditor={() => navigate('editor')}
         onLaunchMotion={() => navigate('motion')}
+        onLaunchVector={() => navigate('vector')}
       />
     );
   }
@@ -77,6 +102,7 @@ export default function App() {
     <LandingPage
       onLaunchEditor={() => navigate('editor')}
       onLaunchMotion={() => navigate('motion')}
+      onLaunchVector={() => navigate('vector')}
       onOpenVersions={() => navigate('versions')}
     />
   );

@@ -33,6 +33,7 @@ function GithubIcon({ className = 'w-4 h-4' }: { className?: string }) {
 interface LandingPageProps {
   onLaunchEditor: () => void;
   onLaunchMotion: () => void;
+  onLaunchVector: () => void;
   onOpenVersions: () => void;
 }
 
@@ -73,11 +74,11 @@ const REASONS = [
   },
 ];
 
-export function LandingPage({ onLaunchEditor, onLaunchMotion, onOpenVersions }: LandingPageProps) {
+export function LandingPage({ onLaunchEditor, onLaunchMotion, onLaunchVector, onOpenVersions }: LandingPageProps) {
   const liveTools = getLiveTools();
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [previewMode, setPreviewMode] = useState<'code' | 'motion'>('code');
+  const [previewMode, setPreviewMode] = useState<'code' | 'motion' | 'vector'>('vector');
   const latestReleases = RELEASES.slice(0, 3);
 
   const handleCopyEmail = async () => {
@@ -258,6 +259,15 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onOpenVersions }: 
                   >
                     Motion UI
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('vector')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                      previewMode === 'vector' ? 'bg-[#252934] text-white' : 'text-[#9CA3B0] hover:text-white'
+                    }`}
+                  >
+                    Vector
+                  </button>
                 </div>
                 <span className="text-[11px] text-[#7D8594]">Tap preview to open</span>
               </div>
@@ -312,7 +322,7 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onOpenVersions }: 
                     </div>
                   </div>
                 </button>
-              ) : (
+              ) : previewMode === 'motion' ? (
                 <button
                   type="button"
                   onClick={onLaunchMotion}
@@ -346,6 +356,45 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onOpenVersions }: 
                     </span>
                   </div>
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onLaunchVector}
+                  className="group w-full text-left rounded-xl bg-[#15171C] border border-[#23262F] hover:border-orange-500/60 transition-colors overflow-hidden cursor-pointer p-5 space-y-3 bg-[radial-gradient(circle_at_78%_18%,rgba(249,115,22,0.18),transparent_58%)]"
+                  aria-label="Open Vector Smart Animation Editor"
+                >
+                  <div className="rounded-lg bg-[#0F1117] border border-[#242834] p-3">
+                    <svg viewBox="0 0 320 120" className="w-full h-28">
+                      <path
+                        d="M 28 96 C 48 28, 128 16, 198 44"
+                        fill="none"
+                        stroke="#F97316"
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M 180 24 L 204 46 L 172 58"
+                        fill="none"
+                        stroke="#F97316"
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <rect x="208" y="26" width="94" height="36" rx="18" fill="#1C202B" stroke="#F97316" strokeWidth="2" />
+                      <text x="255" y="48" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700" fontFamily="Plus Jakarta Sans, sans-serif">
+                        60 FPS SVG
+                      </text>
+                      <path d="M 30 106 Q 112 96, 184 106" fill="none" stroke="#10B981" strokeWidth="4" strokeLinecap="round" />
+                      <circle cx="28" cy="96" r="5" fill="#FFFFFF" stroke="#F97316" strokeWidth="2" />
+                    </svg>
+                  </div>
+                  <div className="pt-1 flex items-center justify-between text-[11px] text-[#9CA3B0]">
+                    <span>NEW · Path morph · Alpha WebM · Animated SVG</span>
+                    <span className="text-orange-300 font-medium group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-1">
+                      Open <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </div>
+                </button>
               )}
             </div>
           </div>
@@ -368,10 +417,14 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onOpenVersions }: 
               </span>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {liveTools.map((tool, index) => {
-                const isMotion = tool.id === 'motion-editor';
-                const onOpen = isMotion ? onLaunchMotion : onLaunchEditor;
+                const onOpen =
+                  tool.id === 'vector-editor'
+                    ? onLaunchVector
+                    : tool.id === 'motion-editor'
+                    ? onLaunchMotion
+                    : onLaunchEditor;
                 return (
                   <div
                     key={tool.id}
@@ -618,6 +671,9 @@ export function LandingPage({ onLaunchEditor, onLaunchMotion, onOpenVersions }: 
             </button>
             <button type="button" onClick={onLaunchMotion} className="hover:text-white transition-colors cursor-pointer">
               Motion UI
+            </button>
+            <button type="button" onClick={onLaunchVector} className="hover:text-white transition-colors cursor-pointer">
+              Vector Motion
             </button>
             <button type="button" onClick={onOpenVersions} className="hover:text-white transition-colors cursor-pointer">
               Versions

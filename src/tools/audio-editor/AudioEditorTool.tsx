@@ -69,9 +69,10 @@ const TABS: Array<{ id: InspectorTab; label: string; icon: React.ComponentType<{
 interface AudioEditorToolProps {
   onBackHome: () => void;
   onOpenMotionEditor: () => void;
+  onOpenVectorEditor?: () => void;
 }
 
-export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorToolProps) {
+export function AudioEditorTool({ onBackHome, onOpenMotionEditor, onOpenVectorEditor }: AudioEditorToolProps) {
   const [config, setConfig] = useState<StudioConfig>(loadInitialConfig);
   const [activeTab, setActiveTab] = useState<InspectorTab>('code');
   const [currentTime, setCurrentTime] = useState(0);
@@ -616,6 +617,19 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
           >
             Motion UI
           </button>
+          {onOpenVectorEditor ? (
+            <button
+              type="button"
+              onClick={() => {
+                stopPreviewAudio();
+                setIsPlaying(false);
+                onOpenVectorEditor();
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Vector Motion
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={handleDownloadWav}
@@ -702,6 +716,20 @@ export function AudioEditorTool({ onBackHome, onOpenMotionEditor }: AudioEditorT
             >
               <Sparkles className="w-3.5 h-3.5 text-orange-400" /> Motion UI Editor
             </button>
+            {onOpenVectorEditor ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  stopPreviewAudio();
+                  setIsPlaying(false);
+                  onOpenVectorEditor();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-orange-400" /> Vector Motion Editor
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => {

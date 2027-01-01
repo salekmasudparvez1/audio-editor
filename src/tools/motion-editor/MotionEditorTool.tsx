@@ -140,11 +140,12 @@ function RangeRow({
 interface MotionEditorToolProps {
   onBackHome: () => void;
   onOpenCodeEditor: () => void;
+  onOpenVectorEditor?: () => void;
 }
 
 type MobileSheetMode = 'split' | 'expanded' | 'collapsed';
 
-export function MotionEditorTool({ onBackHome, onOpenCodeEditor }: MotionEditorToolProps) {
+export function MotionEditorTool({ onBackHome, onOpenCodeEditor, onOpenVectorEditor }: MotionEditorToolProps) {
   const [config, setConfig] = useState<MotionConfig>(loadConfig);
   const [activeTab, setActiveTab] = useState<MotionInspectorTab>('scene');
   const [currentTime, setCurrentTime] = useState(0);
@@ -498,6 +499,19 @@ export function MotionEditorTool({ onBackHome, onOpenCodeEditor }: MotionEditorT
           >
             Code &amp; Audio Editor
           </button>
+          {onOpenVectorEditor ? (
+            <button
+              type="button"
+              onClick={() => {
+                stopAudio();
+                setIsPlaying(false);
+                onOpenVectorEditor();
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Vector Motion
+            </button>
+          ) : null}
           <button type="button" onClick={handleDownloadWav} className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
             Audio WAV
           </button>
@@ -558,6 +572,20 @@ export function MotionEditorTool({ onBackHome, onOpenCodeEditor }: MotionEditorT
             >
               <Layers className="w-3.5 h-3.5 text-orange-400" /> Code &amp; Audio Editor
             </button>
+            {onOpenVectorEditor ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  stopAudio();
+                  setIsPlaying(false);
+                  onOpenVectorEditor();
+                }}
+                className="w-full text-left px-3 py-2.5 rounded-lg text-xs text-[#E6E9EF] hover:bg-[#222836] flex items-center gap-2 cursor-pointer"
+              >
+                <Shapes className="w-3.5 h-3.5 text-orange-400" /> Vector Motion Editor
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => {
