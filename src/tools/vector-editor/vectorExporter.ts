@@ -95,19 +95,32 @@ export function buildAnimatedSvgString(project: VectorProject, transparent = fal
       const sVals = frames.map((f) => `${f.scaleX.toFixed(3)} ${f.scaleY.toFixed(3)}`).join(';');
       const oVals = frames.map((f) => `${f.opacity.toFixed(3)}`).join(';');
       const dVals = frames.map((f) => `${(1 - f.drawProgress).toFixed(3)}`).join(';');
+      const fillVals = frames.map((f) => (f.fill === 'none' ? 'none' : escapeXml(f.fill))).join(';');
+      const fillChanges = new Set(frames.map((f) => f.fill)).size > 1 && frames.every((f) => f.fill !== 'none');
       const first = frames[0];
       const fillAttr = first.fill === 'none' ? 'fill="none"' : `fill="${escapeXml(first.fill)}"`;
       const strokeAttr = layer.strokeWidth > 0 && first.strokeOpacity > 0.01 ? `stroke="${escapeXml(first.stroke)}" stroke-width="${layer.strokeWidth}" stroke-opacity="${first.strokeOpacity.toFixed(2)}"` : 'stroke="none"';
+      const fillAnimTag = fillChanges
+        ? `<animate attributeName="fill" values="${fillVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />`
+        : '';
 
       let shape = '';
       if (layer.kind === 'rect' || layer.kind === 'rounded-card') {
-        shape = `<rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${Math.min(layer.cornerRadius, hw, hh)}" ${fillAttr} ${strokeAttr} />`;
+        const hasDraw = frames.some((f) => f.drawProgress < 0.99);
+        shape = `<rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${Math.min(layer.cornerRadius, hw, hh)}" ${fillAttr} ${strokeAttr} ${hasDraw ? 'pathLength="1" stroke-dasharray="1" stroke-linecap="round"' : ''}>` +
+          fillAnimTag +
+          (hasDraw ? `<animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
+          `</rect>`;
       } else if (layer.kind === 'circle') {
-        shape = `<ellipse cx="0" cy="0" rx="${hw}" ry="${hh}" ${fillAttr} ${strokeAttr} />`;
+        const hasDraw = frames.some((f) => f.drawProgress < 0.99);
+        shape = `<ellipse cx="0" cy="0" rx="${hw}" ry="${hh}" ${fillAttr} ${strokeAttr} ${hasDraw ? 'pathLength="1" stroke-dasharray="1" stroke-linecap="round"' : ''}>` +
+          fillAnimTag +
+          (hasDraw ? `<animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
+          `</ellipse>`;
       } else if (layer.kind === 'badge') {
-        shape = `<rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${Math.min(layer.cornerRadius, hh)}" ${fillAttr} ${strokeAttr} /><text x="0" y="2" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" font-family="${escapeXml(layer.fontFamily || 'Plus Jakarta Sans')}, sans-serif" font-weight="700" font-size="${layer.fontSize || 24}">${escapeXml(layer.text || '')}</text>`;
+        shape = `<rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${Math.min(layer.cornerRadius, hh)}" ${fillAttr} ${strokeAttr}>${fillAnimTag}</rect><text x="0" y="2" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" font-family="${escapeXml(layer.fontFamily || 'Plus Jakarta Sans')}, sans-serif" font-weight="700" font-size="${layer.fontSize || 24}">${escapeXml(layer.text || '')}</text>`;
       } else if (layer.kind === 'text') {
-        shape = `<text x="0" y="4" text-anchor="middle" dominant-baseline="middle" ${fillAttr} font-family="${escapeXml(layer.fontFamily || 'Plus Jakarta Sans')}, sans-serif" font-weight="700" font-size="${layer.fontSize || 42}">${escapeXml(layer.text || '')}</text>`;
+        shape = `<text x="0" y="4" text-anchor="middle" dominant-baseline="middle" ${fillAttr} font-family="${escapeXml(layer.fontFamily || 'Plus Jakarta Sans')}, sans-serif" font-weight="700" font-size="${layer.fontSize || 42}">${escapeXml(layer.text || '')}${fillAnimTag}</text>`;
       } else if (layer.kind === 'imported-svg' && layer.svgContent) {
         shape = `<svg x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" viewBox="${escapeXml(layer.svgViewBox || `0 0 ${layer.width} ${layer.height}`)}">${layer.svgContent}</svg>`;
       } else if (layer.pathData) {
@@ -117,6 +130,7 @@ export function buildAnimatedSvgString(project: VectorProject, transparent = fal
           ? frames.map((f) => escapeXml(morphPathData(layer.pathData!, layer.morphTargetPath, f.morphAmount))).join(';')
           : '';
         shape = `<g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(layer.pathData)}" ${fillAttr} ${strokeAttr} ${cap} ${hasDraw ? 'pathLength="1" stroke-dasharray="1"' : ''}>` +
+          fillAnimTag +
           (hasDraw ? `<animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
           (pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
           `</path></g>`;

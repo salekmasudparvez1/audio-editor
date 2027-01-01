@@ -6,16 +6,20 @@
   color-scheme: dark;
   --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --studio-bg: #0c0e12;
-  --studio-panel: #13161c;
-  --studio-surface: #191d26;
-  --studio-border: #242a36;
-  --studio-text: #e6e9ef;
-  --studio-muted: #8b95a7;
-  --studio-accent: #0ea5e9;
+  --studio-bg: #0e0f12;
+  --studio-panel: #13151b;
+  --studio-surface: #191c24;
+  --studio-border: #232732;
+  --studio-text: #eceef2;
+  --studio-muted: #9ca3b0;
+  --studio-accent: #f97316;
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   html,
   body,
   #root {
@@ -33,7 +37,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #38bdf8;
+    outline: 2px solid #f97316;
     outline-offset: 2px;
   }
 }
@@ -48,12 +52,12 @@
 }
 
 .studio-scroll::-webkit-scrollbar-thumb {
-  background: #28303e;
+  background: #2b303d;
   border-radius: 4px;
 }
 
 .studio-scroll::-webkit-scrollbar-thumb:hover {
-  background: #384356;
+  background: #3d4455;
 }
 
 input[type="range"].studio-range {
@@ -61,7 +65,7 @@ input[type="range"].studio-range {
   appearance: none;
   height: 4px;
   border-radius: 999px;
-  background: #262d3a;
+  background: #272c38;
   cursor: pointer;
 }
 
@@ -71,23 +75,23 @@ input[type="range"].studio-range::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #38bdf8;
-  border: 2px solid #0c0e12;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  background: #f97316;
+  border: 2px solid #0e0f12;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
   transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 input[type="range"].studio-range::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
+  transform: scale(1.18);
 }
 
 input[type="range"].studio-range::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #38bdf8;
-  border: 2px solid #0c0e12;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  background: #f97316;
+  border: 2px solid #0e0f12;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
 }
 
 .pb-safe {

@@ -22,7 +22,20 @@ function SvgSafeGroup({ content, width, height, viewBox }: { content: string; wi
       wrapper.setAttribute('height', String(height));
       wrapper.setAttribute('viewBox', viewBox);
       for (const node of Array.from(root.childNodes)) {
-        wrapper.appendChild(document.importNode(node, true));
+        const imported = document.importNode(node, true);
+        if (imported instanceof Element) {
+          const targets = [imported, ...Array.from(imported.querySelectorAll('*'))];
+          targets.forEach((el) => {
+            for (const attr of Array.from(el.attributes)) {
+              const lower = attr.name.toLowerCase();
+              const val = attr.value.trim().toLowerCase();
+              if (lower.startsWith('on') || val.startsWith('javascript:') || (lower === 'href' && val.startsWith('data:'))) {
+                el.removeAttribute(attr.name);
+              }
+            }
+          });
+        }
+        wrapper.appendChild(imported);
       }
       g.appendChild(wrapper);
     } catch {
@@ -38,6 +51,7 @@ interface VectorCanvasProps {
   currentTime: number;
   selectedIds: string[];
   onSelect: (id: string | null, additive?: boolean) => void;
+  onBeforeDrag?: () => void;
   onUpdateLayerProps: (layerId: string, patch: Partial<VectorKeyframeProps>, pushHistory?: boolean) => void;
   onImportLayer: (layer: VectorLayer) => void;
   onToast: (msg: string) => void;
@@ -54,6 +68,7 @@ export function VectorCanvas({
   currentTime,
   selectedIds,
   onSelect,
+  onBeforeDrag,
   onUpdateLayerProps,
   onImportLayer,
   onToast,
@@ -174,6 +189,7 @@ export function VectorCanvas({
 
   const { width: W, height: H, bgMode, bgColor, bgGradientEnd } = project;
   const primaryId = selectedIds[selectedIds.length - 1] ?? null;
+  const evaluatedMap = new Map(project.layers.map((l) => [l.id, evaluateLayerProps(l, currentTime)]));
 
   const bgCheckerClass =
     bgMode === 'transparent'
@@ -230,17 +246,20 @@ export function VectorCanvas({
             </pattern>
           ) : null}
 
-          {project.layers.map((layer) => (
-            <filter key={`flt_${layer.id}`} id={`flt_${layer.id}`} x="-40%" y="-40%" width="180%" height="180%">
-              <feDropShadow
-                dx="0"
-                dy={layer.shadowOffsetY}
-                stdDeviation={Math.max(0.5, layer.shadowBlur * 0.45)}
-                floodColor={evaluateLayerProps(layer, currentTime).shadowColor}
-                floodOpacity={evaluateLayerProps(layer, currentTime).shadowOpacity}
-              />
-            </filter>
-          ))}
+          {project.layers.map((layer) => {
+            const lp = evaluatedMap.get(layer.id)!;
+            return (
+              <filter key={`flt_${layer.id}`} id={`flt_${layer.id}`} x="-40%" y="-40%" width="180%" height="180%">
+                <feDropShadow
+                  dx="0"
+                  dy={layer.shadowOffsetY}
+                  stdDeviation={Math.max(0.5, layer.shadowBlur * 0.45)}
+                  floodColor={lp.shadowColor}
+                  floodOpacity={lp.shadowOpacity}
+                />
+              </filter>
+            );
+          })}
         </defs>
 
         {/* Background */}
@@ -265,13 +284,14 @@ export function VectorCanvas({
         {/* Vector Layers */}
         {project.layers.map((layer) => {
           if (layer.hidden) return null;
-          const p = evaluateLayerProps(layer, currentTime);
+          const p = evaluatedMap.get(layer.id)!;
           const hw = layer.width / 2;
           const hh = layer.height / 2;
           const isSelected = selectedIds.includes(layer.id);
           const isPrimary = primaryId === layer.id;
+          const handleDenom = Math.max(0.45, Math.abs(Math.min(p.scaleX, p.scaleY)));
           const strokeCol = layer.strokeWidth > 0 && p.strokeOpacity > 0.01 ? p.stroke : 'none';
-          const dashProps = p.drawProgress < 0.999 ? { pathLength: 1, strokeDasharray: '1', strokeDashoffset: 1 - p.drawProgress } : {};
+          const dashProps = p.drawProgress < 0.999 ? { pathLength: 1, strokeDasharray: '1', strokeDashoffset: 1 - p.drawProgress, strokeLinecap: 'round' as const } : {};
           const filterAttr = layer.shadowBlur > 0 && p.shadowOpacity > 0.02 ? `url(#flt_${layer.id})` : undefined;
 
           return (
@@ -286,6 +306,7 @@ export function VectorCanvas({
                 const additive = e.shiftKey || e.metaKey || e.ctrlKey;
                 onSelect(layer.id, additive);
                 if (layer.locked) return;
+                onBeforeDrag?.();
                 const pt = clientToSvg(e.clientX, e.clientY);
                 svgRef.current?.setPointerCapture(e.pointerId);
                 setDrag({
@@ -394,7 +415,7 @@ export function VectorCanvas({
                     height={layer.height + 16}
                     fill="none"
                     stroke="#F97316"
-                    strokeWidth={2 / Math.max(0.4, Math.min(p.scaleX, p.scaleY))}
+                    strokeWidth={2 / handleDenom}
                     strokeDasharray="6 4"
                     rx={6}
                   />
@@ -407,13 +428,14 @@ export function VectorCanvas({
                   <circle
                     cx={hw + 8}
                     cy={hh + 8}
-                    r={10 / Math.max(0.45, Math.min(p.scaleX, p.scaleY))}
+                    r={10 / handleDenom}
                     fill="#F97316"
                     stroke="#FFFFFF"
-                    strokeWidth={2 / Math.max(0.45, Math.min(p.scaleX, p.scaleY))}
+                    strokeWidth={2 / handleDenom}
                     style={{ cursor: 'nwse-resize' }}
                     onPointerDown={(e) => {
                       e.stopPropagation();
+                      onBeforeDrag?.();
                       const pt = clientToSvg(e.clientX, e.clientY);
                       svgRef.current?.setPointerCapture(e.pointerId);
                       setDrag({
@@ -434,18 +456,19 @@ export function VectorCanvas({
                     x2={0}
                     y2={-hh - 34}
                     stroke="#F97316"
-                    strokeWidth={2 / Math.max(0.45, Math.min(p.scaleX, p.scaleY))}
+                    strokeWidth={2 / handleDenom}
                   />
                   <circle
                     cx={0}
                     cy={-hh - 34}
-                    r={9 / Math.max(0.45, Math.min(p.scaleX, p.scaleY))}
+                    r={9 / handleDenom}
                     fill="#15171C"
                     stroke="#F97316"
-                    strokeWidth={2.5 / Math.max(0.45, Math.min(p.scaleX, p.scaleY))}
+                    strokeWidth={2.5 / handleDenom}
                     style={{ cursor: 'grab' }}
                     onPointerDown={(e) => {
                       e.stopPropagation();
+                      onBeforeDrag?.();
                       const pt = clientToSvg(e.clientX, e.clientY);
                       svgRef.current?.setPointerCapture(e.pointerId);
                       setDrag({

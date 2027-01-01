@@ -128,7 +128,7 @@ export function SmartTimeline({
             title="Drop beat marker at playhead"
             className="px-2.5 h-8 rounded-md bg-[#1C202B] hover:bg-[#262B39] border border-[#2C3140] text-[11px] font-medium text-[#E6E9EF] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
-            <Flag className="w-3 h-3 text-sky-400" />
+            <Flag className="w-3 h-3 text-amber-300" />
             <span className="hidden sm:inline">Beat</span>
           </button>
           <div className="hidden sm:flex items-center gap-1 pl-1">
@@ -213,14 +213,28 @@ export function SmartTimeline({
                     e.stopPropagation();
                     onRemoveBeatMarker(bm);
                   }}
-                  className="absolute top-0 bottom-0 w-1 -ml-0.5 bg-sky-400/85 hover:bg-rose-400 cursor-pointer"
+                  className="absolute top-0 bottom-0 w-1 -ml-0.5 bg-amber-300/90 hover:bg-rose-400 cursor-pointer"
                   style={{ left: pct(bm) }}
                 />
               ))}
+              {project.sfxTriggers
+                .filter((s) => !s.muted && s.time <= project.duration)
+                .map((s) => (
+                  <span
+                    key={s.id}
+                    title={`SFX: ${s.kind} @ ${s.time.toFixed(2)}s`}
+                    className="absolute bottom-0.5 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-orange-400 pointer-events-none"
+                    style={{ left: pct(s.time) }}
+                  />
+                ))}
             </div>
 
             {/* Per-layer Keyframe Rows */}
-            {project.layers.map((layer) => (
+            {project.layers.map((layer) => {
+              const sortedTimes = layer.keyframes.map((k) => Math.max(0, Math.min(project.duration, k.time))).sort((a, b) => a - b);
+              const spanLeft = sortedTimes.length >= 2 ? (sortedTimes[0] / Math.max(0.1, project.duration)) * 100 : 0;
+              const spanWidth = sortedTimes.length >= 2 ? ((sortedTimes[sortedTimes.length - 1] - sortedTimes[0]) / Math.max(0.1, project.duration)) * 100 : 0;
+              return (
               <div
                 key={layer.id}
                 className={`relative h-7 border-b border-[#1A1E27] ${
@@ -228,12 +242,12 @@ export function SmartTimeline({
                 }`}
               >
                 {/* Keyframe tween span bar */}
-                {layer.keyframes.length >= 2 ? (
+                {sortedTimes.length >= 2 && spanWidth > 0 ? (
                   <div
                     className="absolute top-2 bottom-2 rounded-full bg-orange-500/20 border border-orange-500/35 pointer-events-none"
                     style={{
-                      left: pct(layer.keyframes[0].time),
-                      width: `calc(${pct(layer.keyframes[layer.keyframes.length - 1].time)} - ${pct(layer.keyframes[0].time)})`,
+                      left: `${spanLeft}%`,
+                      width: `${spanWidth}%`,
                     }}
                   />
                 ) : null}
@@ -262,7 +276,8 @@ export function SmartTimeline({
                   />
                 ))}
               </div>
-            ))}
+              );
+            })}
 
             {/* Playhead */}
             <div

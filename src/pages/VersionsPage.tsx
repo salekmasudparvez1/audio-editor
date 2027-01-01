@@ -6,6 +6,7 @@ import {
   History,
   Home,
   Mail,
+  Shapes,
   Sparkles,
   Wrench,
 } from 'lucide-react';
@@ -152,7 +153,7 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLau
             <span aria-hidden="true">·</span>
             <span className="font-mono text-orange-300">{CURRENT_VERSION}</span>
             <span aria-hidden="true">·</span>
-            <span>Updated Dec 30, 2026</span>
+            <span>Updated Jan 1, 2027</span>
           </div>
 
           <h1
@@ -163,7 +164,7 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLau
           </h1>
 
           <p className="text-sm sm:text-base text-[#A3AAB8] leading-relaxed max-w-2xl">
-            I keep this log plain and honest so you can always see what was added, what broke and got fixed, and how both editors have grown over time.
+            I keep this log plain and honest so you can always see what was added, what broke and got fixed, and how all three editors have grown over time.
           </p>
 
           {/* Quiet unboxed summary figures */}
@@ -425,17 +426,28 @@ export function VersionsPage({ onBackHome, onLaunchEditor, onLaunchMotion, onLau
         </button>
         <span className="min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-orange-400">
           <History className="w-4 h-4" />
-          <span>Versions</span>
+          <span>Updates</span>
         </span>
-        <a
-          href={BRAND.contactUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#9CA3B0] active:text-white"
-        >
-          <Mail className="w-4 h-4" />
-          <span>Contact</span>
-        </a>
+        {onLaunchVector ? (
+          <button
+            type="button"
+            onClick={onLaunchVector}
+            className="min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#9CA3B0] active:text-white cursor-pointer"
+          >
+            <Shapes className="w-4 h-4" />
+            <span>Vector</span>
+          </button>
+        ) : (
+          <a
+            href={BRAND.contactUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#9CA3B0] active:text-white"
+          >
+            <Mail className="w-4 h-4" />
+            <span>Contact</span>
+          </a>
+        )}
       </nav>
     </div>
   );

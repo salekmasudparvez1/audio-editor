@@ -120,10 +120,9 @@ export function VectorEditorTool({
   const [future, setFuture] = useState<VectorProject[]>([]);
   const [brandKit, setBrandKit] = useState<VectorBrandKit>(loadBrandKit);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
-    const init = loadInitialProject();
-    return init.layers[0] ? [init.layers[0].id] : [];
-  });
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    project.layers[0] ? [project.layers[0].id] : []
+  );
   const [currentTime, setCurrentTime] = useState(0.8);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
@@ -139,6 +138,14 @@ export function VectorEditorTool({
   const audioSrcRef = useRef<AudioBufferSourceNode | null>(null);
   const playStartWallRef = useRef(0);
   const playStartTimeRef = useRef(0);
+  const currentTimeRef = useRef(currentTime);
+  currentTimeRef.current = currentTime;
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const pastRef = useRef(past);
+  pastRef.current = past;
+  const futureRef = useRef(future);
+  futureRef.current = future;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -163,40 +170,58 @@ export function VectorEditorTool({
     }
   }, [brandKit]);
 
-  const commitProject = useCallback((updater: (prev: VectorProject) => VectorProject, pushHistory = true) => {
-    setProject((prev) => {
-      const next = updater(prev);
-      if (pushHistory) {
-        setPast((h) => [...h.slice(-24), prev]);
-        setFuture([]);
+  // Clean up toast timer and AudioContext on unmount
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      try {
+        audioSrcRef.current?.stop();
+      } catch {
+        // ignore
       }
-      return next;
-    });
+      audioCtxRef.current?.close().catch(() => {});
+    };
+  }, []);
+
+  const commitSnapshot = useCallback(() => {
+    setPast((h) => [...h.slice(-24), projectRef.current]);
+    setFuture([]);
+  }, []);
+
+  const commitProject = useCallback((updater: (prev: VectorProject) => VectorProject, pushHistory = true) => {
+    if (pushHistory) {
+      setPast((h) => [...h.slice(-24), projectRef.current]);
+      setFuture([]);
+    }
+    setProject((prev) => updater(prev));
   }, []);
 
   const handleUndo = useCallback(() => {
-    setPast((h) => {
-      if (h.length === 0) return h;
-      const previous = h[h.length - 1];
-      setFuture((f) => [project, ...f.slice(0, 24)]);
-      setProject(previous);
-      showToast('Undid last change');
-      return h.slice(0, -1);
-    });
-  }, [project, showToast]);
+    const hist = pastRef.current;
+    if (hist.length === 0) return;
+    const previous = hist[hist.length - 1];
+    setPast(hist.slice(0, -1));
+    setFuture((f) => [projectRef.current, ...f.slice(0, 24)]);
+    setProject(previous);
+    showToast('Undid last change');
+  }, [showToast]);
 
   const handleRedo = useCallback(() => {
-    setFuture((f) => {
-      if (f.length === 0) return f;
-      const next = f[0];
-      setPast((h) => [...h.slice(-24), project]);
-      setProject(next);
-      showToast('Redid change');
-      return f.slice(1);
-    });
-  }, [project, showToast]);
+    const nextList = futureRef.current;
+    if (nextList.length === 0) return;
+    const next = nextList[0];
+    setFuture(nextList.slice(1));
+    setPast((h) => [...h.slice(-24), projectRef.current]);
+    setProject(next);
+    showToast('Redid change');
+  }, [showToast]);
 
-  const synthesizedAudio = useMemo(() => synthesizeVectorAudio(project, 120, 44100), [project]);
+  // Only re-synthesize audio when audio-affecting fields change (prevents lag while dragging shapes)
+  const synthesizedAudio = useMemo(
+    () => synthesizeVectorAudio(projectRef.current, 120, 44100),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [project.duration, project.masterVolume, project.masterMuted, project.sfxTriggers]
+  );
 
   const stopAudioPlayback = useCallback(() => {
     try {
@@ -232,15 +257,16 @@ export function VectorEditorTool({
     [project.masterMuted, project.masterVolume, synthesizedAudio, stopAudioPlayback]
   );
 
-  // Playback loop
+  // Playback loop (reads latest currentTime from ref so duration/mute updates don't jump backward)
   useEffect(() => {
     if (!isPlaying) {
       stopAudioPlayback();
       return;
     }
+    const startAt = currentTimeRef.current >= project.duration - 0.05 ? 0 : currentTimeRef.current;
     playStartWallRef.current = performance.now();
-    playStartTimeRef.current = currentTime >= project.duration - 0.05 ? 0 : currentTime;
-    startAudioFrom(playStartTimeRef.current);
+    playStartTimeRef.current = startAt;
+    startAudioFrom(startAt);
 
     let rafId = 0;
     const tick = () => {
@@ -776,6 +802,7 @@ export function VectorEditorTool({
             currentTime={currentTime}
             selectedIds={selectedIds}
             onSelect={handleSelect}
+            onBeforeDrag={commitSnapshot}
             onUpdateLayerProps={handleUpdateLayerProps}
             onImportLayer={handleImportLayer}
             onToast={showToast}

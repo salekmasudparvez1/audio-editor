@@ -197,10 +197,13 @@ export function ShapeInspector({
   const primaryId = selectedIds[selectedIds.length - 1] ?? null;
   const selectedLayer = project.layers.find((l) => l.id === primaryId) ?? null;
   const activeProps = selectedLayer ? evaluateLayerProps(selectedLayer, currentTime) : null;
-  const activeKf = selectedLayer
-    ? findKeyframeAtTime(selectedLayer, currentTime, 0.12) ??
-      selectedLayer.keyframes[selectedLayer.keyframes.length - 1]
-    : undefined;
+  const sortedKfs = selectedLayer ? [...selectedLayer.keyframes].sort((a, b) => a.time - b.time) : [];
+  const rawActiveKf = selectedLayer ? findKeyframeAtTime(selectedLayer, currentTime, 0.12) : undefined;
+  // Easing on keyframe k controls the transition ending at k. If at keyframe 0, target keyframe 1 so edits show visually.
+  const activeKf =
+    rawActiveKf && sortedKfs.length >= 2 && rawActiveKf.id === sortedKfs[0].id
+      ? sortedKfs[1]
+      : rawActiveKf ?? sortedKfs[sortedKfs.length - 1];
 
   const handleImportMarkup = () => {
     if (!rawSvgText.trim()) return;
@@ -747,30 +750,68 @@ export function ShapeInspector({
             <div className="pt-3 border-t border-[#232732] space-y-2.5">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8B95A7]">Style &amp; Shadow</div>
               <div className="grid grid-cols-3 gap-2">
-                <label className="flex flex-col gap-1 text-[10px] text-[#9CA3B0]">
-                  Fill
+                <div className="flex flex-col gap-1 text-[10px] text-[#9CA3B0]">
+                  <div className="flex items-center justify-between">
+                    <span>Fill</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayerProps(
+                          selectedLayer.id,
+                          { fill: activeProps.fill === 'none' ? '#F97316' : 'none' },
+                          true
+                        )
+                      }
+                      className={`text-[9px] px-1 rounded cursor-pointer ${
+                        activeProps.fill === 'none' ? 'bg-orange-500/20 text-orange-300' : 'text-[#7D8594] hover:text-white'
+                      }`}
+                    >
+                      {activeProps.fill === 'none' ? 'Off' : 'None'}
+                    </button>
+                  </div>
                   <input
                     type="color"
                     value={activeProps.fill === 'none' ? '#000000' : activeProps.fill}
                     onChange={(e) => onUpdateLayerProps(selectedLayer.id, { fill: e.target.value }, false)}
-                    className="w-full h-7 rounded bg-transparent border border-[#2C3140] cursor-pointer"
+                    className={`w-full h-7 rounded bg-transparent border border-[#2C3140] cursor-pointer ${
+                      activeProps.fill === 'none' ? 'opacity-40' : ''
+                    }`}
                   />
-                </label>
-                <label className="flex flex-col gap-1 text-[10px] text-[#9CA3B0]">
-                  Stroke
+                </div>
+                <div className="flex flex-col gap-1 text-[10px] text-[#9CA3B0]">
+                  <div className="flex items-center justify-between">
+                    <span>Stroke</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateLayerProps(
+                          selectedLayer.id,
+                          { strokeOpacity: activeProps.strokeOpacity > 0.05 ? 0 : 1 },
+                          true
+                        )
+                      }
+                      className={`text-[9px] px-1 rounded cursor-pointer ${
+                        activeProps.strokeOpacity <= 0.05 ? 'bg-orange-500/20 text-orange-300' : 'text-[#7D8594] hover:text-white'
+                      }`}
+                    >
+                      {activeProps.strokeOpacity <= 0.05 ? 'Off' : 'None'}
+                    </button>
+                  </div>
                   <input
                     type="color"
                     value={activeProps.stroke === 'none' ? '#FFFFFF' : activeProps.stroke}
                     onChange={(e) =>
                       onUpdateLayerProps(
                         selectedLayer.id,
-                        { stroke: e.target.value, strokeOpacity: Math.max(0.2, activeProps.strokeOpacity) },
+                        { stroke: e.target.value, strokeOpacity: Math.max(0.4, activeProps.strokeOpacity) },
                         false
                       )
                     }
-                    className="w-full h-7 rounded bg-transparent border border-[#2C3140] cursor-pointer"
+                    className={`w-full h-7 rounded bg-transparent border border-[#2C3140] cursor-pointer ${
+                      activeProps.strokeOpacity <= 0.05 ? 'opacity-40' : ''
+                    }`}
                   />
-                </label>
+                </div>
                 <label className="flex flex-col gap-1 text-[10px] text-[#9CA3B0]">
                   Shadow
                   <input
@@ -953,17 +994,33 @@ export function ShapeInspector({
                   />
                 ))}
               </div>
-              <div className="flex items-center gap-1 pt-1">
-                {brandKit.strokeWeights.map((sw) => (
-                  <button
-                    key={sw}
-                    type="button"
-                    onClick={() => onUpdateLayerMeta(selectedLayer.id, { strokeWidth: sw })}
-                    className="px-2 py-1 rounded bg-[#171A22] hover:bg-[#242937] border border-[#262B38] text-[10px] font-mono cursor-pointer"
-                  >
-                    {sw}px
-                  </button>
-                ))}
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center gap-1 flex-wrap">
+                  <span className="text-[9px] text-[#7D8594] mr-1">Stroke:</span>
+                  {brandKit.strokeWeights.map((sw) => (
+                    <button
+                      key={sw}
+                      type="button"
+                      onClick={() => onUpdateLayerMeta(selectedLayer.id, { strokeWidth: sw })}
+                      className="px-2 py-1 rounded bg-[#171A22] hover:bg-[#242937] border border-[#262B38] text-[10px] font-mono cursor-pointer"
+                    >
+                      {sw}px
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 flex-wrap">
+                  <span className="text-[9px] text-[#7D8594] mr-1">Radius:</span>
+                  {brandKit.cornerRadii.map((cr) => (
+                    <button
+                      key={cr}
+                      type="button"
+                      onClick={() => onUpdateLayerMeta(selectedLayer.id, { cornerRadius: cr })}
+                      className="px-2 py-1 rounded bg-[#171A22] hover:bg-[#242937] border border-[#262B38] text-[10px] font-mono cursor-pointer"
+                    >
+                      {cr >= 999 ? 'Pill' : `${cr}px`}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

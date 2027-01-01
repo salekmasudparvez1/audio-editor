@@ -1,5 +1,5 @@
 import { Camera, Download, FileCode2, Film, FolderOpen, Save, Square } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SynthesizedAudio } from '../../audioEngine.ts';
 import {
   PERF_MODE_SETTINGS,
@@ -38,9 +38,21 @@ export function ExportPanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const loadRef = useRef<HTMLInputElement | null>(null);
+  const lastUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (lastUrlRef.current) URL.revokeObjectURL(lastUrlRef.current);
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const runVideoExport = async (format: 'webm' | 'mp4') => {
     setErrorMsg(null);
+    if (lastUrlRef.current) {
+      URL.revokeObjectURL(lastUrlRef.current);
+      lastUrlRef.current = null;
+    }
     setResult(null);
     setProgress(0);
     setExporting(true);
@@ -49,6 +61,7 @@ export function ExportPanel({
 
     try {
       const res = await exportVectorVideo(project, synthesizedAudio, format, setProgress, ac.signal);
+      lastUrlRef.current = res.url;
       setResult(res);
       const fellBack = format === 'mp4' && res.extension === 'webm';
       onToast(
@@ -235,7 +248,7 @@ export function ExportPanel({
           onClick={handleAnimatedSvg}
           className="w-full py-2 rounded-lg bg-[#1F2430] hover:bg-[#2A3040] border border-[#303647] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
         >
-          <FileCode2 className="w-3.5 h-3.5 text-sky-400" />
+          <FileCode2 className="w-3.5 h-3.5 text-orange-300" />
           Export Animated SVG (Looping)
         </button>
         <div className="grid grid-cols-2 gap-2">
