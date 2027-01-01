@@ -1,5 +1,6 @@
 import { toAudioBuffer, type SynthesizedAudio } from '../../audioEngine.ts';
 import { evaluateLayerProps, morphPathData } from './easingEngine.ts';
+import { getDefaultCap, getDefaultJoin, getStrokeDashArray } from './pathUtils.ts';
 import { PERF_MODE_SETTINGS, type VectorLayer, type VectorProject } from './types.ts';
 
 function escapeXml(s: string): string {
@@ -35,9 +36,20 @@ function buildLayerMarkup(layer: VectorLayer, timeSec: number): string {
   const hw = layer.width / 2;
   const hh = layer.height / 2;
   const tx = `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)}) rotate(${p.rotation.toFixed(1)}) skewX(${p.skewX.toFixed(1)}) scale(${p.scaleX.toFixed(3)}, ${p.scaleY.toFixed(3)})`;
-  const strokeAttr = layer.strokeWidth > 0 && p.strokeOpacity > 0.01 ? `stroke="${escapeXml(p.stroke)}" stroke-width="${layer.strokeWidth}" stroke-opacity="${p.strokeOpacity.toFixed(2)}"` : 'stroke="none"';
+  const capStyle = getDefaultCap(layer.strokeCap, layer.kind);
+  const joinStyle = getDefaultJoin(layer.strokeJoin);
+  const dashPattern = getStrokeDashArray(layer.strokeDash, layer.strokeWidth);
+  const strokeAttr =
+    layer.strokeWidth > 0 && p.strokeOpacity > 0.01
+      ? `stroke="${escapeXml(p.stroke)}" stroke-width="${layer.strokeWidth}" stroke-opacity="${p.strokeOpacity.toFixed(2)}" stroke-linecap="${capStyle}" stroke-linejoin="${joinStyle}"`
+      : 'stroke="none"';
   const fillAttr = p.fill === 'none' ? 'fill="none"' : `fill="${escapeXml(p.fill)}"`;
-  const drawAttr = p.drawProgress < 0.999 ? `pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - p.drawProgress).toFixed(3)}"` : '';
+  const isDrawing = p.drawProgress < 0.999;
+  const drawAttr = isDrawing
+    ? `pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - p.drawProgress).toFixed(3)}"`
+    : dashPattern
+    ? `stroke-dasharray="${dashPattern}"`
+    : '';
   const filterId = `sh_${layer.id}`;
   const hasShadow = layer.shadowBlur > 0 && p.shadowOpacity > 0.02;
   const filterDef = hasShadow
@@ -59,8 +71,12 @@ function buildLayerMarkup(layer: VectorLayer, timeSec: number): string {
     inner = `<svg x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" viewBox="${escapeXml(layer.svgViewBox || `0 0 ${layer.width} ${layer.height}`)}">${layer.svgContent}</svg>`;
   } else if (layer.pathData) {
     const d = morphPathData(layer.pathData, layer.morphTargetPath, p.morphAmount);
-    const cap = layer.kind === 'arrow' || layer.kind === 'curved-pointer' || layer.kind === 'highlight-circle' || layer.kind === 'underline' ? 'stroke-linecap="round" stroke-linejoin="round"' : '';
-    inner = `<g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(d)}" ${fillAttr} ${strokeAttr} ${cap} ${drawAttr} /></g>`;
+    if (isDrawing && dashPattern) {
+      const maskId = `msk_${layer.id}`;
+      inner = `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="${-hw - layer.strokeWidth * 2}" y="${-hh - layer.strokeWidth * 2}" width="${layer.width + layer.strokeWidth * 4}" height="${layer.height + layer.strokeWidth * 4}"><g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(d)}" fill="none" stroke="#FFFFFF" stroke-width="${Math.max(4, layer.strokeWidth + 6)}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - p.drawProgress).toFixed(3)}" /></g></mask></defs><g transform="translate(${-hw}, ${-hh})" mask="url(#${maskId})"><path d="${escapeXml(d)}" ${fillAttr} ${strokeAttr} stroke-dasharray="${dashPattern}" /></g>`;
+    } else {
+      inner = `<g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(d)}" ${fillAttr} ${strokeAttr} ${drawAttr} /></g>`;
+    }
   }
 
   return `${filterDef}<g transform="${tx}" opacity="${p.opacity.toFixed(3)}" ${filterAttr}>${inner}</g>`;
@@ -99,7 +115,13 @@ export function buildAnimatedSvgString(project: VectorProject, transparent = fal
       const fillChanges = new Set(frames.map((f) => f.fill)).size > 1 && frames.every((f) => f.fill !== 'none');
       const first = frames[0];
       const fillAttr = first.fill === 'none' ? 'fill="none"' : `fill="${escapeXml(first.fill)}"`;
-      const strokeAttr = layer.strokeWidth > 0 && first.strokeOpacity > 0.01 ? `stroke="${escapeXml(first.stroke)}" stroke-width="${layer.strokeWidth}" stroke-opacity="${first.strokeOpacity.toFixed(2)}"` : 'stroke="none"';
+      const capStyle = getDefaultCap(layer.strokeCap, layer.kind);
+      const joinStyle = getDefaultJoin(layer.strokeJoin);
+      const dashPattern = getStrokeDashArray(layer.strokeDash, layer.strokeWidth);
+      const strokeAttr =
+        layer.strokeWidth > 0 && first.strokeOpacity > 0.01
+          ? `stroke="${escapeXml(first.stroke)}" stroke-width="${layer.strokeWidth}" stroke-opacity="${first.strokeOpacity.toFixed(2)}" stroke-linecap="${capStyle}" stroke-linejoin="${joinStyle}"`
+          : 'stroke="none"';
       const fillAnimTag = fillChanges
         ? `<animate attributeName="fill" values="${fillVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />`
         : '';
@@ -107,13 +129,23 @@ export function buildAnimatedSvgString(project: VectorProject, transparent = fal
       let shape = '';
       if (layer.kind === 'rect' || layer.kind === 'rounded-card') {
         const hasDraw = frames.some((f) => f.drawProgress < 0.99);
-        shape = `<rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${Math.min(layer.cornerRadius, hw, hh)}" ${fillAttr} ${strokeAttr} ${hasDraw ? 'pathLength="1" stroke-dasharray="1" stroke-linecap="round"' : ''}>` +
+        const dashAttr = hasDraw
+          ? 'pathLength="1" stroke-dasharray="1"'
+          : dashPattern
+          ? `stroke-dasharray="${dashPattern}"`
+          : '';
+        shape = `<rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${Math.min(layer.cornerRadius, hw, hh)}" ${fillAttr} ${strokeAttr} ${dashAttr}>` +
           fillAnimTag +
           (hasDraw ? `<animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
           `</rect>`;
       } else if (layer.kind === 'circle') {
         const hasDraw = frames.some((f) => f.drawProgress < 0.99);
-        shape = `<ellipse cx="0" cy="0" rx="${hw}" ry="${hh}" ${fillAttr} ${strokeAttr} ${hasDraw ? 'pathLength="1" stroke-dasharray="1" stroke-linecap="round"' : ''}>` +
+        const dashAttr = hasDraw
+          ? 'pathLength="1" stroke-dasharray="1"'
+          : dashPattern
+          ? `stroke-dasharray="${dashPattern}"`
+          : '';
+        shape = `<ellipse cx="0" cy="0" rx="${hw}" ry="${hh}" ${fillAttr} ${strokeAttr} ${dashAttr}>` +
           fillAnimTag +
           (hasDraw ? `<animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
           `</ellipse>`;
@@ -124,16 +156,25 @@ export function buildAnimatedSvgString(project: VectorProject, transparent = fal
       } else if (layer.kind === 'imported-svg' && layer.svgContent) {
         shape = `<svg x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" viewBox="${escapeXml(layer.svgViewBox || `0 0 ${layer.width} ${layer.height}`)}">${layer.svgContent}</svg>`;
       } else if (layer.pathData) {
-        const cap = layer.kind === 'arrow' || layer.kind === 'curved-pointer' || layer.kind === 'highlight-circle' || layer.kind === 'underline' ? 'stroke-linecap="round" stroke-linejoin="round"' : '';
         const hasDraw = frames.some((f) => f.drawProgress < 0.99);
         const pathVals = layer.morphTargetPath
           ? frames.map((f) => escapeXml(morphPathData(layer.pathData!, layer.morphTargetPath, f.morphAmount))).join(';')
           : '';
-        shape = `<g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(layer.pathData)}" ${fillAttr} ${strokeAttr} ${cap} ${hasDraw ? 'pathLength="1" stroke-dasharray="1"' : ''}>` +
-          fillAnimTag +
-          (hasDraw ? `<animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
-          (pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
-          `</path></g>`;
+        if (hasDraw && dashPattern) {
+          const maskId = `amsk_${layer.id}`;
+          shape = `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="${-hw - layer.strokeWidth * 2}" y="${-hh - layer.strokeWidth * 2}" width="${layer.width + layer.strokeWidth * 4}" height="${layer.height + layer.strokeWidth * 4}"><g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(layer.pathData)}" fill="none" stroke="#FFFFFF" stroke-width="${Math.max(4, layer.strokeWidth + 6)}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1"><animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />${pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : ''}</path></g></mask></defs><g transform="translate(${-hw}, ${-hh})" mask="url(#${maskId})"><path d="${escapeXml(layer.pathData)}" ${fillAttr} ${strokeAttr} stroke-dasharray="${dashPattern}">${fillAnimTag}${pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : ''}</path></g>`;
+        } else {
+          const dashAttr = hasDraw
+            ? 'pathLength="1" stroke-dasharray="1"'
+            : dashPattern
+            ? `stroke-dasharray="${dashPattern}"`
+            : '';
+          shape = `<g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(layer.pathData)}" ${fillAttr} ${strokeAttr} ${dashAttr}>` +
+            fillAnimTag +
+            (hasDraw ? `<animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
+            (pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
+            `</path></g>`;
+        }
       }
 
       return `<g opacity="${first.opacity.toFixed(3)}">

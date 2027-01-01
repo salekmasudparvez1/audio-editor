@@ -12,6 +12,12 @@ export type VectorShapeKind =
   | 'text'
   | 'imported-svg';
 
+export type VectorCanvasTool = 'select' | 'pen' | 'brush' | 'node';
+
+export type VectorStrokeCap = 'round' | 'butt' | 'square';
+export type VectorStrokeJoin = 'round' | 'miter' | 'bevel';
+export type VectorStrokeDash = 'solid' | 'dashed' | 'dotted' | 'sketch';
+
 export type VectorEasingId =
   | 'linear'
   | 'ease-in-out'
@@ -100,6 +106,9 @@ export interface VectorLayer {
   width: number;
   height: number;
   strokeWidth: number;
+  strokeCap?: VectorStrokeCap;
+  strokeJoin?: VectorStrokeJoin;
+  strokeDash?: VectorStrokeDash;
   cornerRadius: number;
   shadowBlur: number;
   shadowOffsetY: number;

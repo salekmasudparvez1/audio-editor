@@ -18,7 +18,7 @@ export interface ReleaseVersion {
   changes: ChangeEntry[];
 }
 
-export const CURRENT_VERSION = 'v1.8.0';
+export const CURRENT_VERSION = 'v1.9.0';
 
 export const AREA_LABELS: Record<ChangeArea, string> = {
   'code-editor': 'Code Editor',
@@ -33,11 +33,46 @@ export const AREA_LABELS: Record<ChangeArea, string> = {
 
 export const RELEASES: ReleaseVersion[] = [
   {
+    version: 'v1.9.0',
+    date: 'Jan 1, 2027',
+    title: 'Vector Pen Tool, Freehand Brush & Node Editor',
+    note: 'Added full drawing and path-editing tools to Vector Motion so you can sketch custom arrows, curves, and animated signatures straight on the canvas.',
+    isCurrent: true,
+    changes: [
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added interactive Bézier Pen Tool (P) with click-to-place anchors, drag-to-curve handles, Shift 45° angle snapping, and click-first-point loop closing.',
+        detail: 'Finished paths automatically become animated Draw On layers paired with a marker-swoosh SFX cue.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added Freehand Brush (B) with live stroke preview, adjustable smoothing (RDP simplification + Catmull-Rom Bézier curves), and touch support.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added interactive Node Editor (A) to drag anchor points and Bézier control handles, double-click to toggle smooth/corner, insert midpoint nodes, and delete points.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added Stroke Cap (Round/Butt/Square), Join (Round/Miter/Bevel), Dash Patterns (Solid/Dashed/Dotted/Sketch) with masked draw-on reveal, plus Reverse, Smooth, Open/Close, and raw path editing.',
+        detail: 'Full parity across live SVG stage, Animated SVG, PNG snapshots, and Video exports.',
+      },
+      {
+        type: 'improved',
+        area: 'platform',
+        summary: 'Split all heavy tools and Version History into lazy-loaded route chunks with a Suspense loader and error boundary for fast initial page loads.',
+      },
+    ],
+  },
+  {
     version: 'v1.8.0',
     date: 'Jan 1, 2027',
     title: 'PDF to Image Converter & Smart Compression',
     note: 'Launched our fourth browser tool — a fast, zero-upload PDF to image studio with accurate print-intent rendering, smart Target KB compression, and batch ZIP downloads.',
-    isCurrent: true,
     changes: [
       {
         type: 'added',

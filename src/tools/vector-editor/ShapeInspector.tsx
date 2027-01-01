@@ -12,6 +12,7 @@ import {
   EyeOff,
   FileCode2,
   Lock,
+  MousePointerClick,
   Plus,
   Sparkles,
   Trash2,
@@ -21,6 +22,12 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { evaluateLayerProps, findKeyframeAtTime } from './easingEngine.ts';
+import {
+  nodesToPathData,
+  parsePathToNodes,
+  reversePathData,
+  smoothExistingNodes,
+} from './pathUtils.ts';
 import {
   MORPH_TARGETS,
   SHAPE_PALETTE,
@@ -41,6 +48,9 @@ import {
   type VectorMotionPresetId,
   type VectorProject,
   type VectorShapeKind,
+  type VectorStrokeCap,
+  type VectorStrokeDash,
+  type VectorStrokeJoin,
 } from './types.ts';
 
 interface ShapeInspectorProps {
@@ -63,6 +73,7 @@ interface ShapeInspectorProps {
   onAlignSelected: (mode: 'left' | 'center-x' | 'right' | 'top' | 'center-y' | 'bottom') => void;
   onApplyTemplate: (templateId: string) => void;
   onUpdateBrandKit: (next: VectorBrandKit) => void;
+  onEditNodes?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -187,10 +198,12 @@ export function ShapeInspector({
   onAlignSelected,
   onApplyTemplate,
   onUpdateBrandKit,
+  onEditNodes,
   onToast,
 }: ShapeInspectorProps) {
   const [svgModalOpen, setSvgModalOpen] = useState(false);
   const [rawSvgText, setRawSvgText] = useState('');
+  const [showRawPath, setShowRawPath] = useState(false);
   const [newSwatch, setNewSwatch] = useState('#F97316');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -887,11 +900,89 @@ export function ShapeInspector({
               </div>
             </div>
 
+            {/* Pen & Stroke Style */}
+            <div className="pt-3 border-t border-[#232732] space-y-2.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8B95A7]">
+                Stroke &amp; Pen Style
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <span className="text-[10px] text-[#8B95A7]">Line Cap</span>
+                  <div className="grid grid-cols-3 gap-0.5 bg-[#0F1116] p-0.5 rounded border border-[#262B38]">
+                    {(['round', 'butt', 'square'] as VectorStrokeCap[]).map((cap) => (
+                      <button
+                        key={cap}
+                        type="button"
+                        onClick={() => onUpdateLayerMeta(selectedLayer.id, { strokeCap: cap })}
+                        className={`py-1 rounded text-[9px] capitalize cursor-pointer ${
+                          (selectedLayer.strokeCap || 'round') === cap
+                            ? 'bg-orange-500/25 text-orange-200 font-semibold'
+                            : 'text-[#8B95A7] hover:text-white'
+                        }`}
+                      >
+                        {cap}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] text-[#8B95A7]">Corner Join</span>
+                  <div className="grid grid-cols-3 gap-0.5 bg-[#0F1116] p-0.5 rounded border border-[#262B38]">
+                    {(['round', 'miter', 'bevel'] as VectorStrokeJoin[]).map((join) => (
+                      <button
+                        key={join}
+                        type="button"
+                        onClick={() => onUpdateLayerMeta(selectedLayer.id, { strokeJoin: join })}
+                        className={`py-1 rounded text-[9px] capitalize cursor-pointer ${
+                          (selectedLayer.strokeJoin || 'round') === join
+                            ? 'bg-orange-500/25 text-orange-200 font-semibold'
+                            : 'text-[#8B95A7] hover:text-white'
+                        }`}
+                      >
+                        {join}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] text-[#8B95A7]">Dash Pattern</span>
+                <div className="grid grid-cols-4 gap-1">
+                  {(['solid', 'dashed', 'dotted', 'sketch'] as VectorStrokeDash[]).map((dash) => (
+                    <button
+                      key={dash}
+                      type="button"
+                      onClick={() => onUpdateLayerMeta(selectedLayer.id, { strokeDash: dash })}
+                      className={`py-1.5 rounded border text-[10px] capitalize cursor-pointer ${
+                        (selectedLayer.strokeDash || 'solid') === dash
+                          ? 'bg-orange-500/15 border-orange-500/60 text-orange-200'
+                          : 'bg-[#171A22] border-[#262B38] text-[#9CA3B0] hover:text-white'
+                      }`}
+                    >
+                      {dash}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             {/* Stroke Draw & Path Morphing */}
             {(selectedLayer.pathData || selectedLayer.kind === 'rect' || selectedLayer.kind === 'circle') ? (
               <div className="pt-3 border-t border-[#232732] space-y-2.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8B95A7]">
-                  Draw &amp; Morph
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8B95A7]">
+                    Draw, Path &amp; Morph
+                  </span>
+                  {selectedLayer.pathData && onEditNodes ? (
+                    <button
+                      type="button"
+                      onClick={onEditNodes}
+                      className="px-2 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-200 text-[10px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <MousePointerClick className="w-3 h-3" />
+                      Edit Nodes
+                    </button>
+                  ) : null}
                 </div>
                 <label className="block space-y-1">
                   <div className="flex justify-between text-[10px] text-[#9CA3B0]">
@@ -948,6 +1039,67 @@ export function ShapeInspector({
                           className="w-full accent-orange-500"
                         />
                       </label>
+                    ) : null}
+                    <div className="grid grid-cols-3 gap-1 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!selectedLayer.pathData) return;
+                          onUpdateLayerMeta(selectedLayer.id, { pathData: reversePathData(selectedLayer.pathData) });
+                          onToast('Reversed draw direction');
+                        }}
+                        className="px-1.5 py-1.5 rounded bg-[#171A22] hover:bg-[#232836] border border-[#262B38] text-[10px] text-[#CFD4DF] cursor-pointer"
+                      >
+                        Reverse
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!selectedLayer.pathData) return;
+                          const parsed = parsePathToNodes(selectedLayer.pathData);
+                          if (parsed.nodes.length < 3 || parsed.multiSubpath) {
+                            onToast('Smooth works on single open/closed paths');
+                            return;
+                          }
+                          const smoothed = smoothExistingNodes(parsed.nodes, parsed.closed, 0.24);
+                          onUpdateLayerMeta(selectedLayer.id, { pathData: nodesToPathData(smoothed, parsed.closed) });
+                          onToast('Smoothed path curves');
+                        }}
+                        className="px-1.5 py-1.5 rounded bg-[#171A22] hover:bg-[#232836] border border-[#262B38] text-[10px] text-[#CFD4DF] cursor-pointer"
+                      >
+                        Smooth
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!selectedLayer.pathData) return;
+                          const parsed = parsePathToNodes(selectedLayer.pathData);
+                          if (parsed.nodes.length < 3 || parsed.multiSubpath) {
+                            onToast('Open/Close works on single paths');
+                            return;
+                          }
+                          onUpdateLayerMeta(selectedLayer.id, { pathData: nodesToPathData(parsed.nodes, !parsed.closed) });
+                          onToast(parsed.closed ? 'Path opened' : 'Path closed');
+                        }}
+                        className="px-1.5 py-1.5 rounded bg-[#171A22] hover:bg-[#232836] border border-[#262B38] text-[10px] text-[#CFD4DF] cursor-pointer"
+                      >
+                        Open/Close
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowRawPath((v) => !v)}
+                      className="text-[10px] text-[#8B95A7] hover:text-orange-300 cursor-pointer"
+                    >
+                      {showRawPath ? 'Hide raw SVG path (d)' : 'Edit raw SVG path (d)'}
+                    </button>
+                    {showRawPath ? (
+                      <textarea
+                        rows={3}
+                        value={selectedLayer.pathData}
+                        onChange={(e) => onUpdateLayerMeta(selectedLayer.id, { pathData: e.target.value }, false)}
+                        className="w-full px-2 py-1.5 rounded bg-[#0F1116] border border-[#262B38] font-mono text-[10px] text-[#D8DEE9] resize-y"
+                      />
                     ) : null}
                   </>
                 ) : null}

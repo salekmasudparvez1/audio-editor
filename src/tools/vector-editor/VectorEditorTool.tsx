@@ -12,6 +12,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   PenTool,
+  Pencil,
   Redo2,
   Shapes,
   SlidersHorizontal,
@@ -45,6 +46,7 @@ import {
   makeId,
   type CubicBezierPoints,
   type VectorBrandKit,
+  type VectorCanvasTool,
   type VectorEasingId,
   type VectorInspectorTab,
   type VectorKeyframeProps,
@@ -133,6 +135,10 @@ export function VectorEditorTool({
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [mobileTab, setMobileTab] = useState<VectorMobileTab>('templates');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(true);
+  const [activeTool, setActiveTool] = useState<VectorCanvasTool>('select');
+  const [penColor, setPenColor] = useState('#F97316');
+  const [penWidth, setPenWidth] = useState(8);
+  const [brushSmoothing, setBrushSmoothing] = useState(2.5);
   const [toast, setToast] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -636,7 +642,26 @@ export function VectorEditorTool({
         handleSeek(0);
         return;
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && primaryLayerId) {
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'v') {
+          setActiveTool('select');
+          return;
+        }
+        if (lower === 'p') {
+          setActiveTool('pen');
+          return;
+        }
+        if (lower === 'b') {
+          setActiveTool('brush');
+          return;
+        }
+        if (lower === 'a') {
+          setActiveTool('node');
+          return;
+        }
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && primaryLayerId && activeTool === 'select') {
         e.preventDefault();
         handleDeleteLayer(primaryLayerId);
         return;
@@ -660,7 +685,94 @@ export function VectorEditorTool({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo, handleTogglePlay, handleSeek, handleDeleteLayer, handleUpdateLayerProps, primaryLayerId, project.layers, currentTime]);
+  }, [handleUndo, handleRedo, handleTogglePlay, handleSeek, handleDeleteLayer, handleUpdateLayerProps, primaryLayerId, project.layers, currentTime, activeTool]);
+
+  const handleCreatePathLayer = useCallback(
+    (params: {
+      name: string;
+      cx: number;
+      cy: number;
+      width: number;
+      height: number;
+      pathData: string;
+      stroke: string;
+      strokeWidth: number;
+      closed: boolean;
+    }) => {
+      const id = makeId('pen');
+      const end = Math.max(1.2, project.duration);
+      const drawEnd = Math.min(end, 1.0);
+      const base: VectorKeyframeProps = {
+        x: params.cx,
+        y: params.cy,
+        scaleX: 1,
+        scaleY: 1,
+        rotation: 0,
+        skewX: 0,
+        opacity: 1,
+        fill: params.closed ? `${params.stroke}22` : 'none',
+        stroke: params.stroke,
+        strokeOpacity: 1,
+        shadowColor: '#000000',
+        shadowOpacity: 0.25,
+        drawProgress: 1,
+        morphAmount: 0,
+      };
+      const layer: VectorLayer = {
+        id,
+        name: params.name,
+        kind: 'path',
+        width: params.width,
+        height: params.height,
+        strokeWidth: params.strokeWidth,
+        strokeCap: 'round',
+        strokeJoin: 'round',
+        strokeDash: 'solid',
+        cornerRadius: 0,
+        shadowBlur: 12,
+        shadowOffsetY: 6,
+        pathData: params.pathData,
+        locked: false,
+        hidden: false,
+        keyframes: [
+          {
+            id: makeId('kf'),
+            time: 0,
+            easing: 'fast-out-slow-in',
+            props: { ...base, drawProgress: 0 },
+          },
+          {
+            id: makeId('kf'),
+            time: Number(drawEnd.toFixed(2)),
+            easing: 'ease-in-out',
+            props: { ...base, drawProgress: 1 },
+          },
+          {
+            id: makeId('kf'),
+            time: Number(end.toFixed(2)),
+            easing: 'ease-in-out',
+            props: { ...base, drawProgress: 1 },
+          },
+        ],
+      };
+      const sfx: VectorSfxTrigger = {
+        id: makeId('sfx'),
+        layerId: id,
+        time: 0.05,
+        kind: 'marker-swoosh',
+        volume: 0.7,
+        muted: false,
+      };
+      commitProject((prev) => ({
+        ...prev,
+        layers: [...prev.layers, layer],
+        sfxTriggers: [...prev.sfxTriggers, sfx],
+      }));
+      setSelectedIds([id]);
+      setInspectorTab('properties');
+    },
+    [commitProject, project.duration]
+  );
 
   const desktopTabs: Array<{ id: VectorInspectorTab; label: string; icon: typeof Layers }> = [
     { id: 'layers', label: 'Layers', icon: Layers },
@@ -787,9 +899,37 @@ export function VectorEditorTool({
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         {/* Desktop Left Floating Shape Strip */}
         <aside className="hidden lg:flex flex-col items-center gap-1 w-12 shrink-0 py-3 bg-[#12141A] border-r border-[#232732] overflow-y-auto studio-scroll">
-          <div className="text-[#7D8594] mb-1" title="Drag shapes on canvas">
+          <button
+            type="button"
+            title="Pen Tool (P) — click points & drag curves"
+            onClick={() => setActiveTool('pen')}
+            className={`w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+              activeTool === 'pen' ? 'bg-orange-500 text-white' : 'hover:bg-[#222633] text-orange-300'
+            }`}
+          >
+            <PenTool className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            title="Freehand Brush (B) — draw smooth animated strokes"
+            onClick={() => setActiveTool('brush')}
+            className={`w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+              activeTool === 'brush' ? 'bg-orange-500 text-white' : 'hover:bg-[#222633] text-[#A3AAB8] hover:text-orange-300'
+            }`}
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            title="Node Editor (A) — drag path anchor points & handles"
+            onClick={() => setActiveTool('node')}
+            className={`w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+              activeTool === 'node' ? 'bg-sky-500 text-white' : 'hover:bg-[#222633] text-[#A3AAB8] hover:text-sky-300'
+            }`}
+          >
             <MousePointerClick className="w-4 h-4" />
-          </div>
+          </button>
+          <div className="w-6 h-px bg-[#252A36] my-1" />
           {SHAPE_PALETTE.map((item) => {
             const Icon = SHAPE_ICONS[item.kind];
             return (
@@ -797,7 +937,10 @@ export function VectorEditorTool({
                 key={item.kind}
                 type="button"
                 title={`Add ${item.label}`}
-                onClick={() => handleAddShape(item.kind)}
+                onClick={() => {
+                  setActiveTool('select');
+                  handleAddShape(item.kind);
+                }}
                 className="w-9 h-9 rounded-lg hover:bg-[#222633] text-[#A3AAB8] hover:text-orange-300 flex items-center justify-center cursor-pointer transition-colors"
               >
                 <Icon className="w-4 h-4" />
@@ -812,9 +955,19 @@ export function VectorEditorTool({
             project={project}
             currentTime={currentTime}
             selectedIds={selectedIds}
+            activeTool={activeTool}
+            penColor={penColor}
+            penWidth={penWidth}
+            brushSmoothing={brushSmoothing}
+            onToolChange={setActiveTool}
+            onPenColorChange={setPenColor}
+            onPenWidthChange={setPenWidth}
+            onBrushSmoothingChange={setBrushSmoothing}
             onSelect={handleSelect}
             onBeforeDrag={commitSnapshot}
             onUpdateLayerProps={handleUpdateLayerProps}
+            onUpdateLayerMeta={handleUpdateLayerMeta}
+            onCreatePathLayer={handleCreatePathLayer}
             onImportLayer={handleImportLayer}
             onToast={showToast}
             onTogglePlay={handleTogglePlay}
@@ -908,6 +1061,7 @@ export function VectorEditorTool({
                   onAlignSelected={handleAlignSelected}
                   onApplyTemplate={handleApplyTemplate}
                   onUpdateBrandKit={setBrandKit}
+                  onEditNodes={() => setActiveTool('node')}
                   onToast={showToast}
                 />
               )}
@@ -971,6 +1125,10 @@ export function VectorEditorTool({
                   onAlignSelected={handleAlignSelected}
                   onApplyTemplate={handleApplyTemplate}
                   onUpdateBrandKit={setBrandKit}
+                  onEditNodes={() => {
+                    setActiveTool('node');
+                    setMobileSheetOpen(false);
+                  }}
                   onToast={showToast}
                 />
               </div>
