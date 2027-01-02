@@ -1,15 +1,25 @@
 import {
   Check,
+  Eraser,
+  Maximize2,
   MousePointer2,
   MousePointerClick,
   PenTool,
   Pencil,
   Undo2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { evaluateLayerProps, morphPathData } from './easingEngine.ts';
 import {
+  buildMotionPathPreview,
+  evaluateLayerPath,
+  evaluateLayerProps,
+  getOnionSkinTimes,
+} from './easingEngine.ts';
+import {
+  erasePathWithCircle,
   getDefaultCap,
   getDefaultJoin,
   getStrokeDashArray,
@@ -18,6 +28,7 @@ import {
   nodesToPathData,
   normalizeNodesToLayerBounds,
   parsePathToNodes,
+  pathNearLocalPoint,
   pointsToSmoothNodes,
   simplifyPoints,
   toggleNodeSmooth,
@@ -27,8 +38,10 @@ import {
 import { sanitizeAndParseSvg } from './templates.ts';
 import type {
   VectorCanvasTool,
+  VectorEraserMode,
   VectorKeyframeProps,
   VectorLayer,
+  VectorPenDrawMode,
   VectorProject,
 } from './types.ts';
 
@@ -83,14 +96,24 @@ interface VectorCanvasProps {
   penColor: string;
   penWidth: number;
   brushSmoothing: number;
+  eraserSize: number;
+  eraserMode: VectorEraserMode;
+  penDrawMode: VectorPenDrawMode;
+  autoKey: boolean;
+  onionSkin: boolean;
+  hasCopiedStyle?: boolean;
   onToolChange: (tool: VectorCanvasTool) => void;
   onPenColorChange: (color: string) => void;
   onPenWidthChange: (width: number) => void;
   onBrushSmoothingChange: (val: number) => void;
+  onEraserSizeChange: (val: number) => void;
+  onEraserModeChange: (mode: VectorEraserMode) => void;
+  onPenDrawModeChange: (mode: VectorPenDrawMode) => void;
   onSelect: (id: string | null, additive?: boolean) => void;
   onBeforeDrag?: () => void;
   onUpdateLayerProps: (layerId: string, patch: Partial<VectorKeyframeProps>, pushHistory?: boolean) => void;
   onUpdateLayerMeta: (layerId: string, patch: Partial<VectorLayer>, pushHistory?: boolean) => void;
+  onUpdateLayerPath: (layerId: string, pathData: string, pushHistory?: boolean) => void;
   onCreatePathLayer: (params: {
     name: string;
     cx: number;
@@ -105,6 +128,17 @@ interface VectorCanvasProps {
   onImportLayer: (layer: VectorLayer) => void;
   onToast: (msg: string) => void;
   onTogglePlay: () => void;
+  onSeek?: (timeSec: number) => void;
+  onAddKeyframe?: () => void;
+  onDuplicateLayer?: (layerId: string) => void;
+  onDeleteLayer?: (layerId: string) => void;
+  onCenterLayer?: (layerId: string) => void;
+  onFlipLayer?: (layerId: string, axis: 'x' | 'y') => void;
+  onReorderLayer?: (layerId: string, dir: 'up' | 'down') => void;
+  onCopyStyle?: (layerId: string) => void;
+  onPasteStyle?: (layerId: string) => void;
+  onToggleOnionSkin?: () => void;
+  onToggleSafeZones?: () => void;
 }
 
 type DragAction =
@@ -113,6 +147,7 @@ type DragAction =
   | { mode: 'rotate'; layerId: string; cx: number; cy: number; startAngle: number; origRot: number }
   | { mode: 'pen-handle'; nodeIndex: number }
   | { mode: 'brush' }
+  | { mode: 'eraser' }
   | { mode: 'node-anchor'; layerId: string; nodeIndex: number }
   | { mode: 'node-handle'; layerId: string; nodeIndex: number; side: 'in' | 'out' };
 
@@ -137,30 +172,57 @@ export function VectorCanvas({
   penColor,
   penWidth,
   brushSmoothing,
+  eraserSize,
+  eraserMode,
+  penDrawMode,
+  autoKey,
+  onionSkin,
+  hasCopiedStyle,
   onToolChange,
   onPenColorChange,
   onPenWidthChange,
   onBrushSmoothingChange,
+  onEraserSizeChange,
+  onEraserModeChange,
+  onPenDrawModeChange,
   onSelect,
   onBeforeDrag,
   onUpdateLayerProps,
   onUpdateLayerMeta,
+  onUpdateLayerPath,
   onCreatePathLayer,
   onImportLayer,
   onToast,
   onTogglePlay,
+  onSeek,
+  onAddKeyframe,
+  onDuplicateLayer,
+  onDeleteLayer,
+  onCenterLayer,
+  onFlipLayer,
+  onReorderLayer,
+  onCopyStyle,
+  onPasteStyle,
+  onToggleOnionSkin,
+  onToggleSafeZones,
 }: VectorCanvasProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<DragAction | null>(null);
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const [dragOverFile, setDragOverFile] = useState(false);
+  const [stageZoom, setStageZoom] = useState(1);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; layerId: string | null } | null>(null);
 
   // Pen & freehand drawing state (stage SVG coordinates)
   const [penNodes, setPenNodes] = useState<PenNode[]>([]);
   const [penCursor, setPenCursor] = useState<Point2D | null>(null);
   const [brushPoints, setBrushPoints] = useState<Point2D[]>([]);
+  const [eraserCursor, setEraserCursor] = useState<Point2D | null>(null);
   const [activeNodeIndex, setActiveNodeIndex] = useState<number | null>(null);
   const brushPointsRef = useRef<Point2D[]>([]);
+  const workingPathMapRef = useRef<Map<string, string>>(new Map());
+  const erasedDeletedRef = useRef<Set<string>>(new Set());
   const penNodesRef = useRef<PenNode[]>(penNodes);
   penNodesRef.current = penNodes;
 
@@ -173,11 +235,63 @@ export function VectorCanvas({
     [project.layers, currentTime]
   );
 
-  // Parse active path layer for Node Edit mode
+  // Live Motion Path trajectory preview for the active selected layer
+  const motionPathPreview = useMemo(() => {
+    if (activeTool !== 'select' || !primaryLayer || primaryLayer.hidden) return null;
+    return buildMotionPathPreview(primaryLayer, project.duration, 28);
+  }, [activeTool, primaryLayer, project.duration]);
+
+  // Live Onion Skin ghosts (previous pose in rose, next pose in cyan)
+  const onionGhosts = useMemo(() => {
+    if (!onionSkin || !primaryLayer || primaryLayer.hidden) return [];
+    const { prev, next } = getOnionSkinTimes(primaryLayer, currentTime);
+    const items: Array<{ key: string; time: number; tint: string; props: VectorKeyframeProps; pathD: string }> = [];
+    if (prev !== null) {
+      items.push({
+        key: 'prev',
+        time: prev,
+        tint: '#FB7185',
+        props: evaluateLayerProps(primaryLayer, prev),
+        pathD: evaluateLayerPath(primaryLayer, prev),
+      });
+    }
+    if (next !== null) {
+      items.push({
+        key: 'next',
+        time: next,
+        tint: '#38BDF8',
+        props: evaluateLayerProps(primaryLayer, next),
+        pathD: evaluateLayerPath(primaryLayer, next),
+      });
+    }
+    return items;
+  }, [onionSkin, primaryLayer, currentTime]);
+
+  // Parse active path layer at current playhead time for Node Edit / Pose Morphing
+  const activePrimaryPathD = useMemo(() => {
+    if (activeTool !== 'node' || !primaryLayer?.pathData) return '';
+    return evaluateLayerPath(primaryLayer, currentTime);
+  }, [activeTool, primaryLayer, currentTime]);
+
   const parsedPrimaryPath = useMemo(() => {
-    if (activeTool !== 'node' || !primaryLayer?.pathData) return null;
-    return parsePathToNodes(primaryLayer.pathData);
-  }, [activeTool, primaryLayer?.pathData]);
+    if (activeTool !== 'node' || !activePrimaryPathD) return null;
+    return parsePathToNodes(activePrimaryPathD);
+  }, [activeTool, activePrimaryPathD]);
+
+  // Close custom right-click menu on outside click or Escape
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const close = () => setCtxMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCtxMenu(null);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [ctxMenu]);
 
   // Clear in-progress draft when leaving pen/brush mode
   useEffect(() => {
@@ -188,6 +302,9 @@ export function VectorCanvas({
     if (activeTool !== 'brush') {
       setBrushPoints([]);
       brushPointsRef.current = [];
+    }
+    if (activeTool !== 'eraser') {
+      setEraserCursor(null);
     }
     if (activeTool !== 'node') {
       setActiveNodeIndex(null);
@@ -216,9 +333,17 @@ export function VectorCanvas({
       });
       setPenNodes([]);
       setPenCursor(null);
-      onToast(closed ? 'Closed pen shape created' : 'Pen path created with Draw On');
+      onToast(
+        penDrawMode === 'reveal'
+          ? closed
+            ? 'Closed shape created with Stroke Reveal'
+            : 'Path created with Stroke Reveal'
+          : closed
+          ? 'Vector shape ready — pose & keyframe to animate'
+          : 'Vector path ready — pose, morph & keyframe to animate'
+      );
     },
-    [onCreatePathLayer, onToast, penColor, penWidth]
+    [onCreatePathLayer, onToast, penColor, penDrawMode, penWidth]
   );
 
   const cancelPenPath = useCallback(() => {
@@ -251,7 +376,9 @@ export function VectorCanvas({
         if ((e.key === 'Backspace' || e.key === 'Delete') && parsedPrimaryPath.nodes.length > 2) {
           e.preventDefault();
           const next = parsedPrimaryPath.nodes.filter((_, idx) => idx !== activeNodeIndex);
-          onUpdateLayerMeta(primaryLayer.id, { pathData: nodesToPathData(next, parsedPrimaryPath.closed) }, true);
+          const nextD = nodesToPathData(next, parsedPrimaryPath.closed);
+          if (autoKey) onUpdateLayerPath(primaryLayer.id, nextD, true);
+          else onUpdateLayerMeta(primaryLayer.id, { pathData: nextD }, true);
           setActiveNodeIndex(null);
           onToast('Node deleted');
         }
@@ -259,7 +386,7 @@ export function VectorCanvas({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTool, activeNodeIndex, cancelPenPath, finishPenPath, onToast, onUpdateLayerMeta, parsedPrimaryPath, primaryLayer, undoPenNode]);
+  }, [activeTool, activeNodeIndex, autoKey, cancelPenPath, finishPenPath, onToast, onUpdateLayerMeta, onUpdateLayerPath, parsedPrimaryPath, primaryLayer, undoPenNode]);
 
   const clientToSvg = (clientX: number, clientY: number): Point2D => {
     const svg = svgRef.current;
@@ -293,10 +420,108 @@ export function VectorCanvas({
   };
 
   const applyEditedNodes = (layer: VectorLayer, nodes: PenNode[], closed: boolean, pushHistory = false) => {
-    onUpdateLayerMeta(layer.id, { pathData: nodesToPathData(nodes, closed) }, pushHistory);
+    const nextD = nodesToPathData(nodes, closed);
+    if (autoKey) {
+      onUpdateLayerPath(layer.id, nextD, pushHistory);
+    } else {
+      onUpdateLayerMeta(layer.id, { pathData: nextD }, pushHistory);
+    }
+  };
+
+  const eraseAtStagePoint = (stagePt: Point2D) => {
+    const layersTopDown = [...project.layers].reverse();
+
+    if (eraserMode === 'object') {
+      for (const layer of layersTopDown) {
+        if (layer.hidden || layer.locked || erasedDeletedRef.current.has(layer.id)) continue;
+        const p = evaluatedMap.get(layer.id);
+        if (!p) continue;
+        const local = svgToLayerLocal(stagePt, layer);
+        const scaleMin = Math.max(0.2, Math.min(Math.abs(p.scaleX), Math.abs(p.scaleY)));
+        const localR = eraserSize / scaleMin;
+        if (
+          local.x < -localR ||
+          local.x > layer.width + localR ||
+          local.y < -localR ||
+          local.y > layer.height + localR
+        ) {
+          continue;
+        }
+        const hit = layer.pathData
+          ? pathNearLocalPoint(evaluateLayerPath(layer, currentTime, p.morphAmount), local.x, local.y, localR + layer.strokeWidth * 0.6)
+          : true;
+        if (hit) {
+          erasedDeletedRef.current.add(layer.id);
+          onDeleteLayer?.(layer.id);
+          onToast(`Erased "${layer.name}"`);
+          return;
+        }
+      }
+      return;
+    }
+
+    // Cut Path mode: geometrically slice & trim SVG paths cleanly
+    const orderedCandidates = [...layersTopDown].sort((a, b) => {
+      if (a.id === primaryId) return -1;
+      if (b.id === primaryId) return 1;
+      return 0;
+    });
+
+    for (const layer of orderedCandidates) {
+      if (layer.hidden || layer.locked || !layer.pathData || erasedDeletedRef.current.has(layer.id)) continue;
+      const p = evaluatedMap.get(layer.id);
+      if (!p) continue;
+      const local = svgToLayerLocal(stagePt, layer);
+      const scaleMin = Math.max(0.2, Math.min(Math.abs(p.scaleX), Math.abs(p.scaleY)));
+      const localR = eraserSize / scaleMin;
+      if (
+        local.x < -localR - 12 ||
+        local.x > layer.width + localR + 12 ||
+        local.y < -localR - 12 ||
+        local.y > layer.height + localR + 12
+      ) {
+        continue;
+      }
+      const currentD = workingPathMapRef.current.get(layer.id) ?? evaluateLayerPath(layer, currentTime, p.morphAmount);
+      const result = erasePathWithCircle(currentD, local.x, local.y, localR);
+      if (result.changed) {
+        if (result.empty) {
+          erasedDeletedRef.current.add(layer.id);
+          workingPathMapRef.current.delete(layer.id);
+          onDeleteLayer?.(layer.id);
+          onToast(`Erased "${layer.name}"`);
+        } else {
+          workingPathMapRef.current.set(layer.id, result.pathData);
+          if (autoKey) {
+            onUpdateLayerPath(layer.id, result.pathData, false);
+          } else {
+            onUpdateLayerMeta(layer.id, { pathData: result.pathData }, false);
+          }
+        }
+      }
+    }
+  };
+
+  const openContextMenu = (e: React.MouseEvent, layerId: string | null) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (layerId) onSelect(layerId, false);
+    const wrap = containerRef.current;
+    if (!wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    const menuW = 204;
+    const menuH = 290;
+    const x = Math.max(8, Math.min(rect.width - menuW - 8, e.clientX - rect.left));
+    const y = Math.max(8, Math.min(rect.height - menuH - 8, e.clientY - rect.top));
+    setCtxMenu({ x, y, layerId });
   };
 
   const handleStagePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0) {
+      e.preventDefault();
+      return;
+    }
+    setCtxMenu(null);
     const rawPt = clientToSvg(e.clientX, e.clientY);
 
     if (activeTool === 'pen') {
@@ -336,6 +561,18 @@ export function VectorCanvas({
       return;
     }
 
+    if (activeTool === 'eraser') {
+      e.stopPropagation();
+      onBeforeDrag?.();
+      workingPathMapRef.current.clear();
+      erasedDeletedRef.current.clear();
+      setEraserCursor(rawPt);
+      svgRef.current?.setPointerCapture(e.pointerId);
+      setDrag({ mode: 'eraser' });
+      eraseAtStagePoint(rawPt);
+      return;
+    }
+
     if (e.target === svgRef.current || (e.target as Element).getAttribute('data-bg') === 'true') {
       onSelect(null, false);
       setActiveNodeIndex(null);
@@ -354,7 +591,16 @@ export function VectorCanvas({
       setPenCursor(nextPt);
     }
 
+    if (activeTool === 'eraser') {
+      setEraserCursor(rawPt);
+    }
+
     if (!drag) return;
+
+    if (drag.mode === 'eraser') {
+      eraseAtStagePoint(rawPt);
+      return;
+    }
 
     if (drag.mode === 'pen-handle') {
       setPenNodes((prev) =>
@@ -519,9 +765,20 @@ export function VectorCanvas({
             strokeWidth: penWidth,
             closed: false,
           });
-          onToast('Freehand stroke added with Draw On');
+          onToast(
+            penDrawMode === 'reveal'
+              ? 'Freehand stroke added with Draw On'
+              : 'Freehand vector shape ready to animate'
+          );
         }
       }
+      return;
+    }
+
+    if (drag?.mode === 'eraser') {
+      workingPathMapRef.current.clear();
+      erasedDeletedRef.current.clear();
+      setDrag(null);
       return;
     }
 
@@ -562,6 +819,8 @@ export function VectorCanvas({
   const cursorClass =
     activeTool === 'pen' || activeTool === 'brush'
       ? 'cursor-crosshair'
+      : activeTool === 'eraser'
+      ? 'cursor-none'
       : activeTool === 'node'
       ? 'cursor-default'
       : '';
@@ -596,7 +855,14 @@ export function VectorCanvas({
 
   return (
     <div
-      className="relative flex-1 min-h-0 flex items-center justify-center p-2.5 sm:p-5 lg:p-8 pt-12 sm:pt-14 overflow-hidden select-none"
+      ref={containerRef}
+      onContextMenu={(e) => openContextMenu(e, null)}
+      onAuxClick={(e) => {
+        if (e.button !== 0) e.preventDefault();
+      }}
+      className={`relative flex-1 min-h-0 flex p-2.5 sm:p-5 lg:p-8 pt-12 sm:pt-14 select-none overscroll-none [-webkit-touch-callout:none] ${
+        stageZoom > 1 ? 'overflow-auto items-start justify-start' : 'overflow-hidden items-center justify-center'
+      }`}
       onDragOver={(e) => {
         e.preventDefault();
         setDragOverFile(true);
@@ -612,6 +878,7 @@ export function VectorCanvas({
               { id: 'select' as const, label: 'Select', key: 'V', icon: MousePointer2 },
               { id: 'pen' as const, label: 'Pen', key: 'P', icon: PenTool },
               { id: 'brush' as const, label: 'Brush', key: 'B', icon: Pencil },
+              { id: 'eraser' as const, label: 'Erase', key: 'E', icon: Eraser },
               { id: 'node' as const, label: 'Nodes', key: 'A', icon: MousePointerClick },
             ] as const
           ).map((t) => {
@@ -671,6 +938,28 @@ export function VectorCanvas({
                 />
               </label>
             ) : null}
+            <div className="flex items-center p-0.5 rounded bg-[#0E1016] border border-[#252A36] shrink-0">
+              <button
+                type="button"
+                title="Create a real poseable vector shape (move, rotate, morph with keyframes)"
+                onClick={() => onPenDrawModeChange('shape')}
+                className={`px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors ${
+                  penDrawMode === 'shape' ? 'bg-orange-500 text-white' : 'text-[#8B95A7] hover:text-white'
+                }`}
+              >
+                Shape
+              </button>
+              <button
+                type="button"
+                title="Auto-animate stroke drawing from start to end"
+                onClick={() => onPenDrawModeChange('reveal')}
+                className={`px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors ${
+                  penDrawMode === 'reveal' ? 'bg-orange-500 text-white' : 'text-[#8B95A7] hover:text-white'
+                }`}
+              >
+                Draw On
+              </button>
+            </div>
             {activeTool === 'pen' && penNodes.length > 0 ? (
               <div className="flex items-center gap-1 border-l border-[#282E3C] pl-2">
                 <button
@@ -712,13 +1001,59 @@ export function VectorCanvas({
             ) : null}
           </div>
         ) : null}
+
+        {/* Contextual Vector Eraser bar */}
+        {activeTool === 'eraser' ? (
+          <div className="flex items-center gap-2 px-2.5 h-9 rounded-lg bg-[#141720]/95 backdrop-blur-md border border-rose-500/40 shadow-xl text-[11px]">
+            <div className="flex items-center p-0.5 rounded bg-[#0E1016] border border-[#252A36] shrink-0">
+              <button
+                type="button"
+                title="Slice and trim SVG vector strokes right where the eraser touches"
+                onClick={() => onEraserModeChange('cut')}
+                className={`px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors ${
+                  eraserMode === 'cut' ? 'bg-rose-500 text-white' : 'text-[#8B95A7] hover:text-white'
+                }`}
+              >
+                Cut Path
+              </button>
+              <button
+                type="button"
+                title="Erase entire layer/shape on click or swipe"
+                onClick={() => onEraserModeChange('object')}
+                className={`px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors ${
+                  eraserMode === 'object' ? 'bg-rose-500 text-white' : 'text-[#8B95A7] hover:text-white'
+                }`}
+              >
+                Whole Layer
+              </button>
+            </div>
+            <label className="flex items-center gap-1.5 text-[#9CA3B0]">
+              <span className="font-mono text-white w-8 text-right">{eraserSize}px</span>
+              <input
+                type="range"
+                min={8}
+                max={120}
+                step={2}
+                value={eraserSize}
+                onChange={(e) => onEraserSizeChange(Number(e.target.value))}
+                className="w-20 accent-rose-500"
+              />
+            </label>
+          </div>
+        ) : null}
       </div>
 
-      {/* Subtle contextual hint for drawing modes */}
-      {(activeTool === 'pen' && penNodes.length === 0) || (activeTool === 'node' && (!primaryLayer?.pathData || parsedPrimaryPath?.multiSubpath)) ? (
+      {/* Subtle contextual hint for drawing & eraser modes */}
+      {(activeTool === 'pen' && penNodes.length === 0) ||
+      activeTool === 'eraser' ||
+      (activeTool === 'node' && (!primaryLayer?.pathData || parsedPrimaryPath?.multiSubpath)) ? (
         <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-[#141720]/90 border border-[#282E3C] text-[10px] text-[#A3AAB8] pointer-events-none whitespace-nowrap max-w-[calc(100%-2rem)] truncate">
           {activeTool === 'pen'
             ? 'Click to place points · Drag to curve · Double-click or Enter to finish'
+            : activeTool === 'eraser'
+            ? eraserMode === 'cut'
+              ? 'Drag across any stroke to slice & erase vector paths · [ ] resize brush'
+              : 'Click or swipe over any shape or layer to remove it'
             : !primaryLayer?.pathData
             ? 'Select a Path, Arrow, Star, or Pen layer to edit anchor nodes'
             : 'Multi-stroke shape detected — edits primary stroke cleanly'}
@@ -732,6 +1067,9 @@ export function VectorCanvas({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onPointerLeave={() => {
+          if (activeTool === 'eraser') setEraserCursor(null);
+        }}
         onDoubleClick={() => {
           if (activeTool === 'pen') {
             finishPenPath(false);
@@ -739,10 +1077,19 @@ export function VectorCanvas({
             onTogglePlay();
           }
         }}
-        className={`max-w-full max-h-full w-auto h-auto rounded-lg shadow-2xl border touch-none transition-colors ${cursorClass} ${
+        className={`rounded-lg shadow-2xl border touch-none transition-colors ${
+          stageZoom > 1 ? 'm-auto shrink-0' : 'max-w-full max-h-full w-auto h-auto'
+        } ${cursorClass} ${
           dragOverFile ? 'border-orange-500 ring-2 ring-orange-500/40' : 'border-[#252935]'
         } ${bgCheckerClass}`}
-        style={{ aspectRatio: `${W} / ${H}` }}
+        style={{
+          aspectRatio: `${W} / ${H}`,
+          ...(stageZoom > 1
+            ? { width: `${Math.round(stageZoom * 92)}%`, maxWidth: 'none', maxHeight: 'none' }
+            : stageZoom < 1
+            ? { transform: `scale(${stageZoom})`, transformOrigin: 'center center' }
+            : {}),
+        }}
       >
         <defs>
           {bgMode === 'gradient' ? (
@@ -771,18 +1118,23 @@ export function VectorCanvas({
             const lp = evaluatedMap.get(layer.id)!;
             const dashPattern = getStrokeDashArray(layer.strokeDash, layer.strokeWidth);
             const isDrawing = lp.drawProgress < 0.999;
+            const hasShadow = layer.shadowBlur > 0 && lp.shadowOpacity > 0.02;
+            const hasMask = Boolean(layer.pathData && dashPattern && isDrawing);
+            if (!hasShadow && !hasMask) return null;
             return (
               <g key={`defs_${layer.id}`}>
-                <filter id={`flt_${layer.id}`} x="-40%" y="-40%" width="180%" height="180%">
-                  <feDropShadow
-                    dx="0"
-                    dy={layer.shadowOffsetY}
-                    stdDeviation={Math.max(0.5, layer.shadowBlur * 0.45)}
-                    floodColor={lp.shadowColor}
-                    floodOpacity={lp.shadowOpacity}
-                  />
-                </filter>
-                {layer.pathData && dashPattern && isDrawing ? (
+                {hasShadow ? (
+                  <filter id={`flt_${layer.id}`} x="-40%" y="-40%" width="180%" height="180%">
+                    <feDropShadow
+                      dx="0"
+                      dy={layer.shadowOffsetY}
+                      stdDeviation={Math.max(0.5, layer.shadowBlur * 0.45)}
+                      floodColor={lp.shadowColor}
+                      floodOpacity={lp.shadowOpacity}
+                    />
+                  </filter>
+                ) : null}
+                {hasMask && layer.pathData ? (
                   <mask
                     id={`dmsk_${layer.id}`}
                     maskUnits="userSpaceOnUse"
@@ -792,7 +1144,7 @@ export function VectorCanvas({
                     height={layer.height * 3}
                   >
                     <path
-                      d={morphPathData(layer.pathData, layer.morphTargetPath, lp.morphAmount)}
+                      d={evaluateLayerPath(layer, currentTime, lp.morphAmount)}
                       fill="none"
                       stroke="#FFFFFF"
                       strokeWidth={Math.max(4, layer.strokeWidth + 8)}
@@ -827,6 +1179,73 @@ export function VectorCanvas({
           </>
         ) : null}
         {bgMode === 'transparent' ? <rect data-bg="true" width={W} height={H} fill="transparent" /> : null}
+
+        {/* Onion Skin Ghost Frames (Prev / Next Keyframe Poses) */}
+        {onionGhosts.length > 0 && primaryLayer ? (
+          <g className="pointer-events-none">
+            {onionGhosts.map((ghost) => {
+              const gp = ghost.props;
+              const hw = primaryLayer.width / 2;
+              const hh = primaryLayer.height / 2;
+              return (
+                <g
+                  key={ghost.key}
+                  transform={`translate(${gp.x}, ${gp.y}) rotate(${gp.rotation}) skewX(${gp.skewX}) scale(${gp.scaleX}, ${gp.scaleY})`}
+                  opacity={0.28}
+                >
+                  {primaryLayer.kind === 'rect' || primaryLayer.kind === 'rounded-card' ? (
+                    <rect
+                      x={-hw}
+                      y={-hh}
+                      width={primaryLayer.width}
+                      height={primaryLayer.height}
+                      rx={Math.min(primaryLayer.cornerRadius, hw, hh)}
+                      fill={ghost.tint}
+                      stroke={ghost.tint}
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                    />
+                  ) : primaryLayer.kind === 'circle' ? (
+                    <ellipse
+                      cx={0}
+                      cy={0}
+                      rx={hw}
+                      ry={hh}
+                      fill={ghost.tint}
+                      stroke={ghost.tint}
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                    />
+                  ) : ghost.pathD ? (
+                    <g transform={`translate(${-hw}, ${-hh})`}>
+                      <path
+                        d={ghost.pathD}
+                        fill={gp.fill === 'none' ? 'none' : ghost.tint}
+                        stroke={ghost.tint}
+                        strokeWidth={Math.max(2.5, primaryLayer.strokeWidth)}
+                        strokeLinecap={getDefaultCap(primaryLayer.strokeCap, primaryLayer.kind)}
+                        strokeLinejoin={getDefaultJoin(primaryLayer.strokeJoin)}
+                        strokeDasharray="8 5"
+                      />
+                    </g>
+                  ) : (
+                    <rect
+                      x={-hw}
+                      y={-hh}
+                      width={primaryLayer.width}
+                      height={primaryLayer.height}
+                      rx={8}
+                      fill="none"
+                      stroke={ghost.tint}
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                    />
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        ) : null}
 
         {/* Vector Layers */}
         {project.layers.map((layer) => {
@@ -863,7 +1282,7 @@ export function VectorCanvas({
           const filterAttr = layer.shadowBlur > 0 && p.shadowOpacity > 0.02 ? `url(#flt_${layer.id})` : undefined;
           const showTransformHandles = activeTool === 'select' && isPrimary && !layer.locked;
           const showNodeOverlay = activeTool === 'node' && isPrimary && !layer.locked && parsedPrimaryPath && parsedPrimaryPath.nodes.length > 0;
-          const drawOnlyMode = activeTool === 'pen' || activeTool === 'brush';
+          const drawOnlyMode = activeTool === 'pen' || activeTool === 'brush' || activeTool === 'eraser';
 
           return (
             <g
@@ -881,8 +1300,17 @@ export function VectorCanvas({
                   : 'move',
                 pointerEvents: drawOnlyMode ? 'none' : 'auto',
               }}
+              onContextMenu={(e) => {
+                if (!drawOnlyMode) openContextMenu(e, layer.id);
+              }}
               onPointerDown={(e) => {
                 if (drawOnlyMode) return;
+                if (e.button !== 0) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  return;
+                }
+                setCtxMenu(null);
                 e.stopPropagation();
                 const additive = e.shiftKey || e.metaKey || e.ctrlKey;
                 onSelect(layer.id, additive);
@@ -975,7 +1403,7 @@ export function VectorCanvas({
                 <g transform={`translate(${-hw}, ${-hh})`}>
                   {dashPattern && isDrawing ? (
                     <path
-                      d={morphPathData(layer.pathData, layer.morphTargetPath, p.morphAmount)}
+                      d={evaluateLayerPath(layer, currentTime, p.morphAmount)}
                       fill={p.fill}
                       stroke={strokeCol}
                       strokeWidth={layer.strokeWidth}
@@ -987,7 +1415,7 @@ export function VectorCanvas({
                     />
                   ) : (
                     <path
-                      d={morphPathData(layer.pathData, layer.morphTargetPath, p.morphAmount)}
+                      d={evaluateLayerPath(layer, currentTime, p.morphAmount)}
                       fill={p.fill}
                       stroke={strokeCol}
                       strokeWidth={layer.strokeWidth}
@@ -1027,6 +1455,7 @@ export function VectorCanvas({
                     strokeWidth={2 / handleDenom}
                     style={{ cursor: 'nwse-resize' }}
                     onPointerDown={(e) => {
+                      if (e.button !== 0) return;
                       e.stopPropagation();
                       onBeforeDrag?.();
                       const pt = clientToSvg(e.clientX, e.clientY);
@@ -1059,6 +1488,7 @@ export function VectorCanvas({
                     strokeWidth={2.5 / handleDenom}
                     style={{ cursor: 'grab' }}
                     onPointerDown={(e) => {
+                      if (e.button !== 0) return;
                       e.stopPropagation();
                       onBeforeDrag?.();
                       const pt = clientToSvg(e.clientX, e.clientY);
@@ -1108,6 +1538,7 @@ export function VectorCanvas({
                         opacity={0.7}
                         style={{ cursor: 'copy' }}
                         onPointerDown={(e) => {
+                          if (e.button !== 0) return;
                           e.stopPropagation();
                           onBeforeDrag?.();
                           const nextNodes = insertNodeOnSegment(parsedPrimaryPath.nodes, i, parsedPrimaryPath.closed);
@@ -1141,6 +1572,7 @@ export function VectorCanvas({
                             strokeWidth={1.2 / handleDenom}
                             style={{ cursor: 'pointer' }}
                             onPointerDown={(e) => {
+                              if (e.button !== 0) return;
                               e.stopPropagation();
                               onBeforeDrag?.();
                               setActiveNodeIndex(i);
@@ -1169,6 +1601,7 @@ export function VectorCanvas({
                             strokeWidth={1.2 / handleDenom}
                             style={{ cursor: 'pointer' }}
                             onPointerDown={(e) => {
+                              if (e.button !== 0) return;
                               e.stopPropagation();
                               onBeforeDrag?.();
                               setActiveNodeIndex(i);
@@ -1196,6 +1629,7 @@ export function VectorCanvas({
                         strokeWidth={2 / handleDenom}
                         style={{ cursor: 'move' }}
                         onPointerDown={(e) => {
+                          if (e.button !== 0) return;
                           e.stopPropagation();
                           onBeforeDrag?.();
                           setActiveNodeIndex(i);
@@ -1222,6 +1656,7 @@ export function VectorCanvas({
                         rx={1.5 / handleDenom}
                         style={{ cursor: 'move' }}
                         onPointerDown={(e) => {
+                          if (e.button !== 0) return;
                           e.stopPropagation();
                           onBeforeDrag?.();
                           setActiveNodeIndex(i);
@@ -1317,6 +1752,66 @@ export function VectorCanvas({
           />
         ) : null}
 
+        {/* Active Vector Eraser Brush Reticle */}
+        {activeTool === 'eraser' && eraserCursor ? (
+          <g className="pointer-events-none">
+            <circle
+              cx={eraserCursor.x}
+              cy={eraserCursor.y}
+              r={eraserSize}
+              fill="rgba(244, 63, 94, 0.14)"
+              stroke="#FB7185"
+              strokeWidth={Math.max(2, 2.2 * uiScale)}
+              strokeDasharray={`${Math.max(6, 7 * uiScale)} ${Math.max(4, 5 * uiScale)}`}
+            />
+            <circle
+              cx={eraserCursor.x}
+              cy={eraserCursor.y}
+              r={Math.max(2, 2.4 * uiScale)}
+              fill="#FB7185"
+            />
+          </g>
+        ) : null}
+
+        {/* Live Motion Path Trajectory Trail */}
+        {motionPathPreview ? (
+          <g>
+            <path
+              d={motionPathPreview.d}
+              fill="none"
+              stroke="#F97316"
+              strokeWidth={Math.max(2, 2.2 * uiScale)}
+              strokeDasharray={`${Math.max(6, 7 * uiScale)} ${Math.max(5, 6 * uiScale)}`}
+              strokeLinecap="round"
+              opacity={0.72}
+              className="pointer-events-none"
+            />
+            {motionPathPreview.points.map((pt, idx) => {
+              const isNearNow = Math.abs(pt.time - currentTime) < 0.04;
+              const r = (isNearNow ? 7.5 : 5.5) * uiScale;
+              return (
+                <circle
+                  key={`mp_${idx}`}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={Math.max(4, r)}
+                  fill={isNearNow ? '#F97316' : '#0E0F12'}
+                  stroke="#F97316"
+                  strokeWidth={Math.max(1.8, 2 * uiScale)}
+                  style={{ cursor: onSeek ? 'pointer' : 'default' }}
+                  onPointerDown={(e) => {
+                    if (!onSeek) return;
+                    e.stopPropagation();
+                    onSeek(pt.time);
+                  }}
+                >
+                  <title>{`Keyframe at ${pt.time.toFixed(2)}s — click to jump`}</title>
+                </circle>
+              );
+            })}
+          </g>
+        ) : null}
+
         {/* Active Snap Guides */}
         {guides.x !== null ? (
           <line x1={guides.x} y1={0} x2={guides.x} y2={H} stroke="#F97316" strokeWidth={1.5} strokeDasharray="6 6" />
@@ -1371,6 +1866,335 @@ export function VectorCanvas({
           <span className="text-sm font-semibold text-orange-200">Drop .svg file to import onto stage</span>
         </div>
       ) : null}
+
+      {/* Onion Skin Ghost Overlay Layer Indicator */}
+      {onionGhosts.length > 0 && primaryLayer ? (
+        <div className="absolute top-14 left-2.5 z-10 px-2 py-0.5 rounded bg-[#141720]/85 border border-[#282E3C] text-[9px] font-mono text-[#A3AAB8] flex items-center gap-2 pointer-events-none">
+          <span className="text-rose-400">● Prev pose</span>
+          <span className="text-sky-400">● Next pose</span>
+        </div>
+      ) : null}
+
+      {/* Custom Studio Right-Click Context Menu (replaces browser Back/Forward/Reload menu) */}
+      {ctxMenu ? (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          className="absolute z-40 w-52 py-1.5 rounded-xl bg-[#151821]/98 backdrop-blur-md border border-[#2E3446] shadow-2xl text-[11px] text-[#E6E9EF]"
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+        >
+          {activeTool === 'pen' && penNodes.length > 0 ? (
+            <>
+              {penNodes.length >= 2 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    finishPenPath(false);
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-orange-500/20 hover:text-orange-200 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Finish Open Path</span>
+                  <span className="text-[9px] font-mono text-[#7D8594]">Enter</span>
+                </button>
+              ) : null}
+              {penNodes.length >= 3 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    finishPenPath(true);
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-orange-500/20 hover:text-orange-200 cursor-pointer"
+                >
+                  Close &amp; Fill Shape
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  undoPenNode();
+                  setCtxMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-[#232836] flex items-center justify-between cursor-pointer"
+              >
+                <span>Undo Last Point</span>
+                <span className="text-[9px] font-mono text-[#7D8594]">⌫</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  cancelPenPath();
+                  setCtxMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left text-rose-300 hover:bg-rose-500/15 flex items-center justify-between cursor-pointer"
+              >
+                <span>Cancel Path</span>
+                <span className="text-[9px] font-mono text-[#7D8594]">Esc</span>
+              </button>
+            </>
+          ) : ctxMenu.layerId ? (
+            <>
+              {onAddKeyframe ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddKeyframe();
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left text-orange-200 hover:bg-orange-500/20 font-medium cursor-pointer"
+                >
+                  + Pin Keyframe at {currentTime.toFixed(2)}s
+                </button>
+              ) : null}
+              {primaryLayer?.pathData ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToolChange(activeTool === 'node' ? 'select' : 'node');
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#232836] cursor-pointer"
+                >
+                  {activeTool === 'node' ? 'Exit Node Editor' : 'Edit Anchor Nodes (A)'}
+                </button>
+              ) : null}
+              <div className="my-1 border-t border-[#262B38]" />
+              {onDuplicateLayer ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDuplicateLayer(ctxMenu.layerId!);
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#232836] flex items-center justify-between cursor-pointer"
+                >
+                  <span>Duplicate</span>
+                  <span className="text-[9px] font-mono text-[#7D8594]">Ctrl+D</span>
+                </button>
+              ) : null}
+              {onCenterLayer ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCenterLayer(ctxMenu.layerId!);
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#232836] cursor-pointer"
+                >
+                  Center on Stage
+                </button>
+              ) : null}
+              {onFlipLayer ? (
+                <div className="grid grid-cols-2 gap-1 px-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onFlipLayer(ctxMenu.layerId!, 'x');
+                      setCtxMenu(null);
+                    }}
+                    className="py-1 rounded bg-[#1E2330] hover:bg-[#2A3142] text-[10px] cursor-pointer"
+                  >
+                    Flip H
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onFlipLayer(ctxMenu.layerId!, 'y');
+                      setCtxMenu(null);
+                    }}
+                    className="py-1 rounded bg-[#1E2330] hover:bg-[#2A3142] text-[10px] cursor-pointer"
+                  >
+                    Flip V
+                  </button>
+                </div>
+              ) : null}
+              {onReorderLayer ? (
+                <div className="grid grid-cols-2 gap-1 px-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onReorderLayer(ctxMenu.layerId!, 'up');
+                      setCtxMenu(null);
+                    }}
+                    className="py-1 rounded bg-[#1E2330] hover:bg-[#2A3142] text-[10px] cursor-pointer"
+                  >
+                    Bring Fwd
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onReorderLayer(ctxMenu.layerId!, 'down');
+                      setCtxMenu(null);
+                    }}
+                    className="py-1 rounded bg-[#1E2330] hover:bg-[#2A3142] text-[10px] cursor-pointer"
+                  >
+                    Send Back
+                  </button>
+                </div>
+              ) : null}
+              {onCopyStyle || onPasteStyle ? <div className="my-1 border-t border-[#262B38]" /> : null}
+              {onCopyStyle ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCopyStyle(ctxMenu.layerId!);
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#232836] cursor-pointer"
+                >
+                  Copy Style
+                </button>
+              ) : null}
+              {onPasteStyle ? (
+                <button
+                  type="button"
+                  disabled={!hasCopiedStyle}
+                  onClick={() => {
+                    onPasteStyle(ctxMenu.layerId!);
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#232836] disabled:opacity-35 cursor-pointer"
+                >
+                  Paste Style
+                </button>
+              ) : null}
+              {onDeleteLayer ? (
+                <>
+                  <div className="my-1 border-t border-[#262B38]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteLayer(ctxMenu.layerId!);
+                      setCtxMenu(null);
+                    }}
+                    className="w-full px-3 py-1.5 text-left text-rose-300 hover:bg-rose-500/15 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Delete Layer</span>
+                    <span className="text-[9px] font-mono text-[#7D8594]">Del</span>
+                  </button>
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  onTogglePlay();
+                  setCtxMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-[#232836] flex items-center justify-between cursor-pointer"
+              >
+                <span>Play / Pause</span>
+                <span className="text-[9px] font-mono text-[#7D8594]">Space</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onToolChange('pen');
+                  setCtxMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-[#232836] flex items-center justify-between cursor-pointer"
+              >
+                <span>Pen Tool</span>
+                <span className="text-[9px] font-mono text-[#7D8594]">P</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onToolChange('eraser');
+                  setCtxMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-[#232836] flex items-center justify-between cursor-pointer"
+              >
+                <span>Eraser Tool</span>
+                <span className="text-[9px] font-mono text-[#7D8594]">E</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onToolChange('select');
+                  setCtxMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-[#232836] flex items-center justify-between cursor-pointer"
+              >
+                <span>Select Tool</span>
+                <span className="text-[9px] font-mono text-[#7D8594]">V</span>
+              </button>
+              {onToggleOnionSkin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleOnionSkin();
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#232836] flex items-center justify-between cursor-pointer"
+                >
+                  <span>Onion Skin</span>
+                  <span className="text-[9px] font-mono text-orange-300">{onionSkin ? 'ON' : 'OFF'}</span>
+                </button>
+              ) : null}
+              {onToggleSafeZones ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleSafeZones();
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#232836] flex items-center justify-between cursor-pointer"
+                >
+                  <span>Safe Zones</span>
+                  <span className="text-[9px] font-mono text-orange-300">{project.showSafeZones ? 'ON' : 'OFF'}</span>
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {/* Floating Stage Zoom Controls */}
+      <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-0.5 p-1 rounded-lg bg-[#141720]/90 backdrop-blur-md border border-[#282E3C] shadow-lg">
+        <button
+          type="button"
+          title="Zoom out stage"
+          aria-label="Zoom out stage"
+          onClick={() => setStageZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+          disabled={stageZoom <= 0.5}
+          className="w-6 h-6 rounded flex items-center justify-center text-[#A3AAB8] hover:text-white hover:bg-[#222734] disabled:opacity-35 cursor-pointer"
+        >
+          <ZoomOut className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          title="Reset zoom to fit"
+          onClick={() => setStageZoom(1)}
+          className="px-1.5 h-6 rounded text-[10px] font-mono text-[#E2E8F0] hover:bg-[#222734] cursor-pointer min-w-[38px]"
+        >
+          {Math.round(stageZoom * 100)}%
+        </button>
+        <button
+          type="button"
+          title="Zoom in stage"
+          aria-label="Zoom in stage"
+          onClick={() => setStageZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
+          disabled={stageZoom >= 2}
+          className="w-6 h-6 rounded flex items-center justify-center text-[#A3AAB8] hover:text-white hover:bg-[#222734] disabled:opacity-35 cursor-pointer"
+        >
+          <ZoomIn className="w-3.5 h-3.5" />
+        </button>
+        {stageZoom !== 1 ? (
+          <button
+            type="button"
+            title="Fit stage to viewport"
+            aria-label="Fit stage to viewport"
+            onClick={() => setStageZoom(1)}
+            className="w-6 h-6 rounded flex items-center justify-center text-orange-400 hover:text-orange-300 hover:bg-[#222734] cursor-pointer"
+          >
+            <Maximize2 className="w-3 h-3" />
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

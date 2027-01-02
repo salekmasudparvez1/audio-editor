@@ -1,5 +1,5 @@
 import { Camera, Download, FileCode2, Film, FolderOpen, Save, Square } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SynthesizedAudio } from '../../audioEngine.ts';
 import {
   PERF_MODE_SETTINGS,
@@ -12,6 +12,7 @@ import {
   downloadTextFile,
   exportVectorSnapshotPng,
   exportVectorVideo,
+  getSupportedVideoFormats,
   type VectorExportResult,
 } from './vectorExporter.ts';
 
@@ -39,6 +40,7 @@ export function ExportPanel({
   const abortRef = useRef<AbortController | null>(null);
   const loadRef = useRef<HTMLInputElement | null>(null);
   const lastUrlRef = useRef<string | null>(null);
+  const codecSupport = useMemo(() => getSupportedVideoFormats(), []);
 
   useEffect(() => {
     return () => {
@@ -224,6 +226,11 @@ export function ExportPanel({
             </button>
           </div>
         )}
+        <p className="text-[10px] text-[#7D8594]">
+          {codecSupport.mp4
+            ? 'Native MP4 and WebM recording supported in this browser.'
+            : 'MP4 recording falls back to WebM in this browser.'}
+        </p>
         {errorMsg ? <p className="text-[11px] text-rose-400">{errorMsg}</p> : null}
         {result ? (
           <div className="p-2.5 rounded-lg bg-[#14171F] border border-emerald-500/40 space-y-2">

@@ -446,3 +446,212 @@ export function getDefaultCap(cap: VectorStrokeCap | undefined, kind: string): V
 export function getDefaultJoin(join: VectorStrokeJoin | undefined): VectorStrokeJoin {
   return join || 'round';
 }
+
+/**
+ * Splits a compound SVG path `d` string into individual subpath strings at each `M`/`m`.
+ */
+function splitCompoundSubpaths(d: string): string[] {
+  const trimmed = d.trim();
+  if (!trimmed) return [];
+  const matches = trimmed.match(/[Mm][^Mm]*/g);
+  return matches ? matches.map((s) => s.trim()).filter(Boolean) : [trimmed];
+}
+
+/**
+ * Computes exact intersection point(s) of segment A->B with circle (cx, cy, r).
+ * Returns t values in (0, 1) sorted ascending.
+ */
+function segmentCircleTs(a: Point2D, b: Point2D, cx: number, cy: number, r: number): number[] {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const fx = a.x - cx;
+  const fy = a.y - cy;
+  const A = dx * dx + dy * dy;
+  if (A < 1e-8) return [];
+  const B = 2 * (fx * dx + fy * dy);
+  const C = fx * fx + fy * fy - r * r;
+  const disc = B * B - 4 * A * C;
+  if (disc < 0) return [];
+  const sqrtD = Math.sqrt(disc);
+  const ts: number[] = [];
+  const t1 = (-B - sqrtD) / (2 * A);
+  const t2 = (-B + sqrtD) / (2 * A);
+  if (t1 > 0 && t1 < 1) ts.push(t1);
+  if (t2 > 0 && t2 < 1 && Math.abs(t2 - t1) > 1e-4) ts.push(t2);
+  return ts;
+}
+
+function sampleSingleSubpath(subD: string, spacing = 3.5): { points: Point2D[]; closed: boolean } {
+  const closed = /[Zz]\s*$/.test(subD.trim());
+  if (typeof document !== 'undefined') {
+    try {
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svgEl = document.createElementNS(svgNS, 'svg');
+      const pathEl = document.createElementNS(svgNS, 'path');
+      pathEl.setAttribute('d', subD);
+      svgEl.appendChild(pathEl);
+      const len = pathEl.getTotalLength();
+      if (len > 0 && Number.isFinite(len)) {
+        const count = Math.max(8, Math.min(420, Math.ceil(len / spacing) + 1));
+        const points: Point2D[] = [];
+        for (let i = 0; i < count; i++) {
+          const pt = pathEl.getPointAtLength((i / (count - 1)) * len);
+          points.push({ x: pt.x, y: pt.y });
+        }
+        return { points, closed };
+      }
+    } catch {
+      // fall through
+    }
+  }
+  const parsed = parsePathToNodes(subD);
+  if (!parsed || parsed.nodes.length === 0) return { points: [], closed };
+  return { points: parsed.nodes.map((n) => ({ x: n.x, y: n.y })), closed: parsed.closed };
+}
+
+/**
+ * Production-grade vector path eraser.
+ * Cuts every subpath against the circular eraser brush (cx, cy, radius) in layer-local space,
+ * trims cut edges precisely onto the circle boundary, unwraps sliced closed loops into clean
+ * open curves, and re-fits smooth cubic Bézier curves to surviving strokes.
+ */
+export function erasePathWithCircle(
+  pathD: string,
+  cx: number,
+  cy: number,
+  radius: number
+): { pathData: string; changed: boolean; empty: boolean } {
+  const subpaths = splitCompoundSubpaths(pathD);
+  if (subpaths.length === 0) return { pathData: pathD, changed: false, empty: false };
+
+  const rSq = radius * radius;
+  const isInside = (p: Point2D) => (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy) <= rSq;
+
+  let anyChanged = false;
+  const outSubpaths: string[] = [];
+
+  for (const subD of subpaths) {
+    const { points, closed } = sampleSingleSubpath(subD);
+    if (points.length < 2) continue;
+
+    // Quick reject: check if any point or segment crosses the circle
+    const touchesPoint = points.some(isInside);
+    let touchesSeg = touchesPoint;
+    if (!touchesSeg) {
+      const segLimit = closed ? points.length : points.length - 1;
+      for (let i = 0; i < segLimit; i++) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        if (segmentCircleTs(a, b, cx, cy, radius).length > 0) {
+          touchesSeg = true;
+          break;
+        }
+      }
+    }
+
+    if (!touchesSeg) {
+      outSubpaths.push(subD);
+      continue;
+    }
+
+    anyChanged = true;
+    const segments: Point2D[][] = [];
+    let current: Point2D[] = [];
+    const segLimit = closed ? points.length : points.length - 1;
+
+    const pushCurrent = () => {
+      if (current.length >= 2) {
+        let len = 0;
+        for (let k = 1; k < current.length; k++) {
+          len += Math.hypot(current[k].x - current[k - 1].x, current[k].y - current[k - 1].y);
+        }
+        if (len >= 2.5) segments.push(current);
+      }
+      current = [];
+    };
+
+    for (let i = 0; i < segLimit; i++) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      const aIn = isInside(a);
+      const bIn = isInside(b);
+
+      if (i === 0 && !aIn) {
+        current.push(a);
+      }
+
+      const ts = segmentCircleTs(a, b, cx, cy, radius);
+
+      if (!aIn && !bIn) {
+        if (ts.length === 2) {
+          // Segment passes straight through the circle — split into two clean trimmed ends
+          const pEnter = { x: a.x + (b.x - a.x) * ts[0], y: a.y + (b.y - a.y) * ts[0] };
+          const pExit = { x: a.x + (b.x - a.x) * ts[1], y: a.y + (b.y - a.y) * ts[1] };
+          current.push(pEnter);
+          pushCurrent();
+          current.push(pExit, b);
+        } else {
+          current.push(b);
+        }
+      } else if (!aIn && bIn) {
+        if (ts.length >= 1) {
+          const pEnter = { x: a.x + (b.x - a.x) * ts[0], y: a.y + (b.y - a.y) * ts[0] };
+          current.push(pEnter);
+        }
+        pushCurrent();
+      } else if (aIn && !bIn) {
+        if (ts.length >= 1) {
+          const tExit = ts[ts.length - 1];
+          const pExit = { x: a.x + (b.x - a.x) * tExit, y: a.y + (b.y - a.y) * tExit };
+          current.push(pExit, b);
+        } else {
+          current.push(b);
+        }
+      }
+    }
+    pushCurrent();
+
+    // If original path was closed and both start & end survived outside circle, join wrap-around seam
+    if (closed && segments.length >= 2 && !isInside(points[0])) {
+      const lastSeg = segments[segments.length - 1];
+      const firstSeg = segments[0];
+      const tail = lastSeg[lastSeg.length - 1];
+      const head = firstSeg[0];
+      if (Math.hypot(tail.x - head.x, tail.y - head.y) < 3) {
+        segments[0] = [...lastSeg.slice(0, -1), ...firstSeg];
+        segments.pop();
+      }
+    }
+
+    for (const seg of segments) {
+      const simplified = simplifyPoints(seg, 0.9);
+      if (simplified.length >= 2) {
+        const nodes = pointsToSmoothNodes(simplified, false, 0.2);
+        outSubpaths.push(nodesToPathData(nodes, false));
+      }
+    }
+  }
+
+  if (!anyChanged) return { pathData: pathD, changed: false, empty: false };
+  const nextD = outSubpaths.join(' ').trim();
+  return { pathData: nextD, changed: true, empty: nextD.length === 0 };
+}
+
+/**
+ * Tests whether a stage point is within radius of a layer's local path strokes.
+ * Used so the eraser works smoothly even when the user hasn't manually pre-selected a layer.
+ */
+export function pathNearLocalPoint(pathD: string, lx: number, ly: number, radius: number): boolean {
+  const subs = splitCompoundSubpaths(pathD);
+  const rSq = radius * radius;
+  for (const sub of subs) {
+    const { points } = sampleSingleSubpath(sub, 8);
+    for (const pt of points) {
+      const dx = pt.x - lx;
+      const dy = pt.y - ly;
+      if (dx * dx + dy * dy <= rSq) return true;
+    }
+  }
+  return false;
+}
+

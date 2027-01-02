@@ -7,10 +7,14 @@ import {
   AlignStartVertical,
   ArrowDown,
   ArrowUp,
+  ClipboardPaste,
   Copy,
+  Crosshair,
   Eye,
   EyeOff,
   FileCode2,
+  FlipHorizontal2,
+  FlipVertical2,
   Lock,
   MousePointerClick,
   Plus,
@@ -74,6 +78,11 @@ interface ShapeInspectorProps {
   onApplyTemplate: (templateId: string) => void;
   onUpdateBrandKit: (next: VectorBrandKit) => void;
   onEditNodes?: () => void;
+  onCenterLayer?: (layerId: string) => void;
+  onFlipLayer?: (layerId: string, axis: 'x' | 'y') => void;
+  onCopyStyle?: (layerId: string) => void;
+  onPasteStyle?: (layerId: string) => void;
+  hasCopiedStyle?: boolean;
   onToast: (msg: string) => void;
 }
 
@@ -199,6 +208,11 @@ export function ShapeInspector({
   onApplyTemplate,
   onUpdateBrandKit,
   onEditNodes,
+  onCenterLayer,
+  onFlipLayer,
+  onCopyStyle,
+  onPasteStyle,
+  hasCopiedStyle,
   onToast,
 }: ShapeInspectorProps) {
   const [svgModalOpen, setSvgModalOpen] = useState(false);
@@ -618,6 +632,68 @@ export function ShapeInspector({
           </div>
         ) : (
           <div className="space-y-4">
+            {/* Pro Quick Actions */}
+            {onCenterLayer || onFlipLayer || onCopyStyle || onPasteStyle ? (
+              <div className="grid grid-cols-5 gap-1 p-1 rounded-lg bg-[#0F1116] border border-[#232732]">
+                {onCenterLayer ? (
+                  <button
+                    type="button"
+                    title="Center on stage"
+                    onClick={() => onCenterLayer(selectedLayer.id)}
+                    className="py-1.5 rounded bg-[#181B24] hover:bg-[#232836] text-[#C8CFD9] hover:text-white flex flex-col items-center gap-0.5 text-[9px] cursor-pointer"
+                  >
+                    <Crosshair className="w-3 h-3 text-orange-400" />
+                    Center
+                  </button>
+                ) : null}
+                {onFlipLayer ? (
+                  <>
+                    <button
+                      type="button"
+                      title="Flip horizontally"
+                      onClick={() => onFlipLayer(selectedLayer.id, 'x')}
+                      className="py-1.5 rounded bg-[#181B24] hover:bg-[#232836] text-[#C8CFD9] hover:text-white flex flex-col items-center gap-0.5 text-[9px] cursor-pointer"
+                    >
+                      <FlipHorizontal2 className="w-3 h-3" />
+                      Flip H
+                    </button>
+                    <button
+                      type="button"
+                      title="Flip vertically"
+                      onClick={() => onFlipLayer(selectedLayer.id, 'y')}
+                      className="py-1.5 rounded bg-[#181B24] hover:bg-[#232836] text-[#C8CFD9] hover:text-white flex flex-col items-center gap-0.5 text-[9px] cursor-pointer"
+                    >
+                      <FlipVertical2 className="w-3 h-3" />
+                      Flip V
+                    </button>
+                  </>
+                ) : null}
+                {onCopyStyle ? (
+                  <button
+                    type="button"
+                    title="Copy layer style"
+                    onClick={() => onCopyStyle(selectedLayer.id)}
+                    className="py-1.5 rounded bg-[#181B24] hover:bg-[#232836] text-[#C8CFD9] hover:text-white flex flex-col items-center gap-0.5 text-[9px] cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" />
+                    Copy
+                  </button>
+                ) : null}
+                {onPasteStyle ? (
+                  <button
+                    type="button"
+                    title={hasCopiedStyle ? 'Paste copied style' : 'Copy a layer style first'}
+                    disabled={!hasCopiedStyle}
+                    onClick={() => onPasteStyle(selectedLayer.id)}
+                    className="py-1.5 rounded bg-[#181B24] hover:bg-[#232836] disabled:opacity-35 text-[#C8CFD9] hover:text-white flex flex-col items-center gap-0.5 text-[9px] cursor-pointer"
+                  >
+                    <ClipboardPaste className="w-3 h-3 text-orange-400" />
+                    Paste
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             {/* Name & Text */}
             <div className="space-y-2">
               <label className="block space-y-1">

@@ -1,5 +1,5 @@
 import { toAudioBuffer, type SynthesizedAudio } from '../../audioEngine.ts';
-import { evaluateLayerProps, morphPathData } from './easingEngine.ts';
+import { evaluateLayerPath, evaluateLayerProps } from './easingEngine.ts';
 import { getDefaultCap, getDefaultJoin, getStrokeDashArray } from './pathUtils.ts';
 import { PERF_MODE_SETTINGS, type VectorLayer, type VectorProject } from './types.ts';
 
@@ -70,7 +70,7 @@ function buildLayerMarkup(layer: VectorLayer, timeSec: number): string {
   } else if (layer.kind === 'imported-svg' && layer.svgContent) {
     inner = `<svg x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" viewBox="${escapeXml(layer.svgViewBox || `0 0 ${layer.width} ${layer.height}`)}">${layer.svgContent}</svg>`;
   } else if (layer.pathData) {
-    const d = morphPathData(layer.pathData, layer.morphTargetPath, p.morphAmount);
+    const d = evaluateLayerPath(layer, timeSec, p.morphAmount);
     if (isDrawing && dashPattern) {
       const maskId = `msk_${layer.id}`;
       inner = `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="${-hw - layer.strokeWidth * 2}" y="${-hh - layer.strokeWidth * 2}" width="${layer.width + layer.strokeWidth * 4}" height="${layer.height + layer.strokeWidth * 4}"><g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(d)}" fill="none" stroke="#FFFFFF" stroke-width="${Math.max(4, layer.strokeWidth + 6)}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - p.drawProgress).toFixed(3)}" /></g></mask></defs><g transform="translate(${-hw}, ${-hh})" mask="url(#${maskId})"><path d="${escapeXml(d)}" ${fillAttr} ${strokeAttr} stroke-dasharray="${dashPattern}" /></g>`;
@@ -108,12 +108,19 @@ export function buildAnimatedSvgString(project: VectorProject, transparent = fal
       );
       const tVals = frames.map((f) => `${f.x.toFixed(1)} ${f.y.toFixed(1)}`).join(';');
       const rVals = frames.map((f) => `${f.rotation.toFixed(1)}`).join(';');
+      const skVals = frames.map((f) => `${f.skewX.toFixed(1)}`).join(';');
+      const hasSkew = frames.some((f) => Math.abs(f.skewX) > 0.05);
       const sVals = frames.map((f) => `${f.scaleX.toFixed(3)} ${f.scaleY.toFixed(3)}`).join(';');
       const oVals = frames.map((f) => `${f.opacity.toFixed(3)}`).join(';');
       const dVals = frames.map((f) => `${(1 - f.drawProgress).toFixed(3)}`).join(';');
       const fillVals = frames.map((f) => (f.fill === 'none' ? 'none' : escapeXml(f.fill))).join(';');
       const fillChanges = new Set(frames.map((f) => f.fill)).size > 1 && frames.every((f) => f.fill !== 'none');
       const first = frames[0];
+      const hasShadow = layer.shadowBlur > 0 && frames.some((f) => f.shadowOpacity > 0.02);
+      const shadowId = `ash_${layer.id}`;
+      const shadowDef = hasShadow
+        ? `<defs><filter id="${shadowId}" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="${layer.shadowOffsetY}" stdDeviation="${(layer.shadowBlur * 0.45).toFixed(1)}" flood-color="${escapeXml(first.shadowColor)}" flood-opacity="${first.shadowOpacity.toFixed(2)}"/></filter></defs>`
+        : '';
       const fillAttr = first.fill === 'none' ? 'fill="none"' : `fill="${escapeXml(first.fill)}"`;
       const capStyle = getDefaultCap(layer.strokeCap, layer.kind);
       const joinStyle = getDefaultJoin(layer.strokeJoin);
@@ -157,19 +164,21 @@ export function buildAnimatedSvgString(project: VectorProject, transparent = fal
         shape = `<svg x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" viewBox="${escapeXml(layer.svgViewBox || `0 0 ${layer.width} ${layer.height}`)}">${layer.svgContent}</svg>`;
       } else if (layer.pathData) {
         const hasDraw = frames.some((f) => f.drawProgress < 0.99);
-        const pathVals = layer.morphTargetPath
-          ? frames.map((f) => escapeXml(morphPathData(layer.pathData!, layer.morphTargetPath, f.morphAmount))).join(';')
-          : '';
+        const hasMorph = Boolean(layer.morphTargetPath) || layer.keyframes.filter((k) => Boolean(k.pathData)).length >= 2;
+        const sampledPaths = frames.map((f, i) => evaluateLayerPath(layer, (i / (samples - 1)) * dur, f.morphAmount));
+        const pathChanged = hasMorph && new Set(sampledPaths).size > 1;
+        const pathVals = pathChanged ? sampledPaths.map(escapeXml).join(';') : '';
+        const initialPath = sampledPaths[0] || layer.pathData;
         if (hasDraw && dashPattern) {
           const maskId = `amsk_${layer.id}`;
-          shape = `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="${-hw - layer.strokeWidth * 2}" y="${-hh - layer.strokeWidth * 2}" width="${layer.width + layer.strokeWidth * 4}" height="${layer.height + layer.strokeWidth * 4}"><g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(layer.pathData)}" fill="none" stroke="#FFFFFF" stroke-width="${Math.max(4, layer.strokeWidth + 6)}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1"><animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />${pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : ''}</path></g></mask></defs><g transform="translate(${-hw}, ${-hh})" mask="url(#${maskId})"><path d="${escapeXml(layer.pathData)}" ${fillAttr} ${strokeAttr} stroke-dasharray="${dashPattern}">${fillAnimTag}${pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : ''}</path></g>`;
+          shape = `<defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="${-hw - layer.strokeWidth * 2}" y="${-hh - layer.strokeWidth * 2}" width="${layer.width + layer.strokeWidth * 4}" height="${layer.height + layer.strokeWidth * 4}"><g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(initialPath)}" fill="none" stroke="#FFFFFF" stroke-width="${Math.max(4, layer.strokeWidth + 6)}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1"><animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />${pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : ''}</path></g></mask></defs><g transform="translate(${-hw}, ${-hh})" mask="url(#${maskId})"><path d="${escapeXml(initialPath)}" ${fillAttr} ${strokeAttr} stroke-dasharray="${dashPattern}">${fillAnimTag}${pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : ''}</path></g>`;
         } else {
           const dashAttr = hasDraw
             ? 'pathLength="1" stroke-dasharray="1"'
             : dashPattern
             ? `stroke-dasharray="${dashPattern}"`
             : '';
-          shape = `<g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(layer.pathData)}" ${fillAttr} ${strokeAttr} ${dashAttr}>` +
+          shape = `<g transform="translate(${-hw}, ${-hh})"><path d="${escapeXml(initialPath)}" ${fillAttr} ${strokeAttr} ${dashAttr}>` +
             fillAnimTag +
             (hasDraw ? `<animate attributeName="stroke-dashoffset" values="${dVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
             (pathVals ? `<animate attributeName="d" values="${pathVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />` : '') +
@@ -177,14 +186,18 @@ export function buildAnimatedSvgString(project: VectorProject, transparent = fal
         }
       }
 
-      return `<g opacity="${first.opacity.toFixed(3)}">
+      const skewWrap = hasSkew
+        ? `<g><animateTransform attributeName="transform" type="skewX" values="${skVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />${shape}</g>`
+        : shape;
+
+      return `${shadowDef}<g opacity="${first.opacity.toFixed(3)}"${hasShadow ? ` filter="url(#${shadowId})"` : ''}>
   <animate attributeName="opacity" values="${oVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />
   <animateTransform attributeName="transform" type="translate" values="${tVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />
   <g>
     <animateTransform attributeName="transform" type="rotate" values="${rVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />
     <g>
       <animateTransform attributeName="transform" type="scale" values="${sVals}" keyTimes="${times}" dur="${dur}s" repeatCount="indefinite" />
-      ${shape}
+      ${skewWrap}
     </g>
   </g>
 </g>`;
@@ -257,6 +270,14 @@ export interface VectorExportResult {
   filename: string;
   extension: string;
   sizeBytes: number;
+}
+
+export function getSupportedVideoFormats(): { webm: boolean; mp4: boolean } {
+  if (typeof MediaRecorder === 'undefined') return { webm: false, mp4: false };
+  return {
+    webm: MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') || MediaRecorder.isTypeSupported('video/webm'),
+    mp4: MediaRecorder.isTypeSupported('video/mp4;codecs=avc1,mp4a.40.2') || MediaRecorder.isTypeSupported('video/mp4'),
+  };
 }
 
 export async function exportVectorVideo(

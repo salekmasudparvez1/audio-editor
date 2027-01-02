@@ -18,7 +18,7 @@ export interface ReleaseVersion {
   changes: ChangeEntry[];
 }
 
-export const CURRENT_VERSION = 'v1.9.0';
+export const CURRENT_VERSION = 'v2.1.0';
 
 export const AREA_LABELS: Record<ChangeArea, string> = {
   'code-editor': 'Code Editor',
@@ -33,11 +33,77 @@ export const AREA_LABELS: Record<ChangeArea, string> = {
 
 export const RELEASES: ReleaseVersion[] = [
   {
+    version: 'v2.1.0',
+    date: 'Jan 2, 2027',
+    title: 'Real Pose-to-Pose Vector Animation & Native Mouse Controls',
+    note: 'Upgraded Vector Motion from simple stroke-capture replay into a real 2D pose-to-pose animation editor with shape morphing keyframes, onion skinning, and full browser-menu protection.',
+    isCurrent: true,
+    changes: [
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added Pen Shape vs Draw On mode toggle (defaults to real poseable vector shapes so you can animate motion, rotation, scale, and morphing instead of only replaying pen movement).',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added true keyframed pose-to-pose shape morphing (editing anchor nodes with Auto-Key ON creates smooth morph transitions between poses across live preview and SVG exports).',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added Onion Skinning ghost frames (previous pose in rose, next pose in cyan) and an Auto-Key toggle in the Smart Timeline.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added production-grade Vector Eraser Tool (E) with Cut Path geometric SVG slicing (exact rim trimming + smooth Bézier refitting) and Whole Layer swipe-erase mode, live brush reticle, and [ / ] size shortcuts.',
+      },
+      {
+        type: 'fixed',
+        area: 'vector-editor',
+        summary: 'Blocked browser Back/Forward/Reload context menus, middle-click autoscroll, side-button navigation, and accidental right-click drawing inside the studio — replaced with a custom canvas right-click menu.',
+      },
+    ],
+  },
+  {
+    version: 'v2.0.0',
+    date: 'Jan 2, 2027',
+    title: 'Pro Vector Motion Upgrade & Performance Pass',
+    note: 'Upgraded Vector Motion with interactive timeline retiming, live motion path trails, stage zoom, style clipboard, and major 60 fps rendering optimizations.',
+    changes: [
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added time ruler, drag-to-retime diamond keyframes with beat snapping, playback speed control (0.5×–2×), and frame-by-frame stepping in the Smart Timeline.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added live Motion Path trajectory trail on the canvas with clickable keyframe dots to jump directly to any pose.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added Stage Zoom controls (50%–200% + Fit) and inspector quick actions for Center on Stage, Flip H/V, and Copy/Paste Style.',
+      },
+      {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Expanded keyboard shortcuts with Ctrl+D Duplicate, Ctrl+Y Redo, and comma/period frame stepping, plus native MP4/WebM codec availability hints.',
+      },
+      {
+        type: 'improved',
+        area: 'vector-editor',
+        summary: 'Added Skew and Drop Shadow parity to Animated SVG export and eliminated redundant sorting, shadow filter DOM nodes, synchronous auto-saves, and listener churn for smooth 60 fps editing.',
+      },
+    ],
+  },
+  {
     version: 'v1.9.0',
     date: 'Jan 1, 2027',
     title: 'Vector Pen Tool, Freehand Brush & Node Editor',
     note: 'Added full drawing and path-editing tools to Vector Motion so you can sketch custom arrows, curves, and animated signatures straight on the canvas.',
-    isCurrent: true,
     changes: [
       {
         type: 'added',

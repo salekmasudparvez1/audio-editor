@@ -12,7 +12,9 @@ export type VectorShapeKind =
   | 'text'
   | 'imported-svg';
 
-export type VectorCanvasTool = 'select' | 'pen' | 'brush' | 'node';
+export type VectorCanvasTool = 'select' | 'pen' | 'brush' | 'eraser' | 'node';
+
+export type VectorEraserMode = 'cut' | 'object';
 
 export type VectorStrokeCap = 'round' | 'butt' | 'square';
 export type VectorStrokeJoin = 'round' | 'miter' | 'bevel';
@@ -82,11 +84,14 @@ export interface VectorKeyframeProps {
   morphAmount: number; // 0..1 (0 = pathData, 1 = morphTargetPath)
 }
 
+export type VectorPenDrawMode = 'shape' | 'reveal';
+
 export interface VectorKeyframe {
   id: string;
   time: number; // seconds
   easing: VectorEasingId;
   bezier?: CubicBezierPoints;
+  pathData?: string; // Optional pose shape for real keyframe-by-keyframe vector morphing
   props: VectorKeyframeProps;
 }
 

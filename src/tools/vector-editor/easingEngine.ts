@@ -113,8 +113,18 @@ export function interpolateProps(
   };
 }
 
+function getSortedKeyframes(keyframes: VectorKeyframe[]): VectorKeyframe[] {
+  if (keyframes.length <= 1) return keyframes;
+  for (let i = 1; i < keyframes.length; i++) {
+    if (keyframes[i].time < keyframes[i - 1].time) {
+      return [...keyframes].sort((a, b) => a.time - b.time);
+    }
+  }
+  return keyframes;
+}
+
 export function evaluateLayerProps(layer: VectorLayer, timeSec: number): VectorKeyframeProps {
-  const kfs = [...layer.keyframes].sort((a, b) => a.time - b.time);
+  const kfs = getSortedKeyframes(layer.keyframes);
   if (kfs.length === 0) {
     return {
       x: 540,
@@ -251,3 +261,132 @@ export function upsertKeyframe(
   }
   return { ...layer, keyframes: nextKfs };
 }
+
+/**
+ * Samples the animated (x, y) motion trajectory for the live Motion Path overlay.
+ * Returns null when the layer doesn't move meaningfully across keyframes.
+ */
+export function buildMotionPathPreview(
+  layer: VectorLayer,
+  duration: number,
+  steps = 28
+): { d: string; points: Array<{ x: number; y: number; time: number }> } | null {
+  const kfs = getSortedKeyframes(layer.keyframes);
+  if (kfs.length < 2) return null;
+
+  const first = kfs[0].props;
+  const moves = kfs.some(
+    (k) => Math.hypot(k.props.x - first.x, k.props.y - first.y) > 4
+  );
+  if (!moves) return null;
+
+  const startT = Math.max(0, kfs[0].time);
+  const endT = Math.min(Math.max(duration, kfs[kfs.length - 1].time), kfs[kfs.length - 1].time);
+  const span = Math.max(0.01, endT - startT);
+
+  const coords: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = startT + (i / steps) * span;
+    const p = evaluateLayerProps(layer, t);
+    coords.push(`${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`);
+  }
+
+  return {
+    d: coords.join(' '),
+    points: kfs.map((k) => ({ x: k.props.x, y: k.props.y, time: k.time })),
+  };
+}
+
+/**
+ * Evaluates a layer's active SVG path `d` at `timeSec`.
+ * Supports true keyframe-by-keyframe pose morphing (when keyframes carry `pathData`)
+ * as well as legacy `morphTargetPath` + `morphAmount` blending.
+ */
+export function evaluateLayerPath(
+  layer: VectorLayer,
+  timeSec: number,
+  morphAmount?: number
+): string {
+  const base = layer.pathData || '';
+  if (!base) return '';
+
+  const kfs = getSortedKeyframes(layer.keyframes);
+  const pathKfs = kfs.filter((k) => Boolean(k.pathData));
+
+  if (pathKfs.length > 0) {
+    if (timeSec <= pathKfs[0].time) return pathKfs[0].pathData || base;
+    const last = pathKfs[pathKfs.length - 1];
+    if (timeSec >= last.time) return last.pathData || base;
+    for (let i = 0; i < pathKfs.length - 1; i++) {
+      const start = pathKfs[i];
+      const end = pathKfs[i + 1];
+      if (timeSec >= start.time && timeSec <= end.time) {
+        const startD = start.pathData || base;
+        const endD = end.pathData || base;
+        if (startD === endD) return startD;
+        const span = Math.max(0.0001, end.time - start.time);
+        const rawT = (timeSec - start.time) / span;
+        const easedT = evaluateEasing(rawT, end.easing, end.bezier);
+        return morphPathData(startD, endD, easedT);
+      }
+    }
+  }
+
+  const amt = morphAmount ?? evaluateLayerProps(layer, timeSec).morphAmount;
+  return morphPathData(base, layer.morphTargetPath, amt);
+}
+
+/**
+ * Upserts a pose shape `pathData` onto the keyframe at `timeSec` so reshaping
+ * anchor points at a later time creates a real animated shape morph.
+ */
+export function upsertKeyframePath(
+  layer: VectorLayer,
+  timeSec: number,
+  pathData: string,
+  easing: VectorEasingId = 'fast-out-slow-in'
+): VectorLayer {
+  const existingIdx = layer.keyframes.findIndex((k) => Math.abs(k.time - timeSec) <= 0.06);
+  const baseProps = evaluateLayerProps(layer, timeSec);
+  let nextKfs: VectorKeyframe[];
+
+  if (existingIdx >= 0) {
+    nextKfs = layer.keyframes.map((k, i) =>
+      i === existingIdx ? { ...k, pathData } : k
+    );
+  } else {
+    nextKfs = [
+      ...layer.keyframes,
+      {
+        id: `kf_${Math.random().toString(36).slice(2, 9)}`,
+        time: Number(timeSec.toFixed(2)),
+        easing,
+        pathData,
+        props: baseProps,
+      },
+    ].sort((a, b) => a.time - b.time);
+  }
+  return { ...layer, keyframes: nextKfs };
+}
+
+/**
+ * Returns previous & next keyframe times for Onion Skinning ghost overlays.
+ */
+export function getOnionSkinTimes(
+  layer: VectorLayer,
+  currentTime: number
+): { prev: number | null; next: number | null } {
+  const kfs = getSortedKeyframes(layer.keyframes);
+  let prev: number | null = null;
+  let next: number | null = null;
+
+  for (const k of kfs) {
+    if (k.time < currentTime - 0.06) {
+      prev = k.time;
+    } else if (k.time > currentTime + 0.06 && next === null) {
+      next = k.time;
+    }
+  }
+  return { prev, next };
+}
+
