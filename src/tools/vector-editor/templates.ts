@@ -805,28 +805,22 @@ export function sanitizeAndParseSvg(
     const width = Math.max(40, Math.round(vbW * scaleNorm));
     const height = Math.max(40, Math.round(vbH * scaleNorm));
 
-    // If single simple <path> exists, store pathData for stroke-draw & morphing too
-    const paths = svgEl.querySelectorAll('path');
-    const firstD = paths.length === 1 ? paths[0].getAttribute('d') || undefined : undefined;
-
     const layer: VectorLayer = {
       id: makeId('svg'),
       name: 'Imported SVG',
       kind: 'imported-svg',
       width,
       height,
-      strokeWidth: 2,
+      strokeWidth: 0,
       cornerRadius: 0,
       shadowBlur: 12,
       shadowOffsetY: 6,
       svgViewBox: viewBox,
       svgContent: svgEl.innerHTML,
-      pathData: firstD,
       locked: false,
       hidden: false,
       keyframes: [
-        kf(0, baseProps({ x: cx, y: cy, scaleX: 0.5, scaleY: 0.5, opacity: 0, fill: '#FFFFFF', stroke: '#F97316', strokeOpacity: 0 })),
-        kf(0.65, baseProps({ x: cx, y: cy, scaleX: 1, scaleY: 1, opacity: 1, fill: '#FFFFFF', stroke: '#F97316', strokeOpacity: 0 }), 'spring-bounce'),
+        kf(0, baseProps({ x: cx, y: cy, scaleX: 1, scaleY: 1, opacity: 1, fill: '#FFFFFF', stroke: '#F97316', strokeOpacity: 0 })),
         kf(Math.max(1.5, duration), baseProps({ x: cx, y: cy, scaleX: 1, scaleY: 1, opacity: 1, fill: '#FFFFFF', stroke: '#F97316', strokeOpacity: 0 })),
       ],
     };

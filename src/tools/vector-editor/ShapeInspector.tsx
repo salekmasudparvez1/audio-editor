@@ -12,9 +12,9 @@ import {
   Crosshair,
   Eye,
   EyeOff,
-  FileCode2,
   FlipHorizontal2,
   FlipVertical2,
+  ImagePlus,
   Lock,
   MousePointerClick,
   Plus,
@@ -26,6 +26,12 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { evaluateLayerProps, findKeyframeAtTime } from './easingEngine.ts';
+import {
+  createLayerFromFile,
+  createLayerFromImageUrl,
+  isSvgString,
+  readOptimizedImageForReplace,
+} from './mediaImport.ts';
 import {
   nodesToPathData,
   parsePathToNodes,
@@ -232,41 +238,59 @@ export function ShapeInspector({
       ? sortedKfs[1]
       : rawActiveKf ?? sortedKfs[sortedKfs.length - 1];
 
-  const handleImportMarkup = () => {
-    if (!rawSvgText.trim()) return;
-    const { layer, error } = sanitizeAndParseSvg(rawSvgText, project.width / 2, project.height / 2, project.duration);
-    if (error || !layer) {
-      onToast(error || 'Could not parse SVG markup.');
-      return;
-    }
-    onImportLayer(layer);
-    setRawSvgText('');
-    setSvgModalOpen(false);
-    onToast('SVG imported onto stage.');
-  };
+  const replaceImgRef = useRef<HTMLInputElement | null>(null);
 
-  const handleUploadSvgFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const { layer, error } = sanitizeAndParseSvg(
-        String(reader.result || ''),
-        project.width / 2,
-        project.height / 2,
-        project.duration
-      );
+  const handleImportMarkup = async () => {
+    const val = rawSvgText.trim();
+    if (!val) return;
+    if (isSvgString(val)) {
+      const { layer, error } = sanitizeAndParseSvg(val, project.width / 2, project.height / 2, project.duration);
       if (error || !layer) {
-        onToast(error || 'Invalid SVG file.');
+        onToast(error || 'Could not parse SVG markup.');
         return;
       }
-      layer.name = file.name.replace(/\.svg$/i, '').slice(0, 24) || 'Imported SVG';
       onImportLayer(layer);
+      setRawSvgText('');
       setSvgModalOpen(false);
-      onToast(`Imported ${file.name}`);
-    };
-    reader.readAsText(file);
+      onToast('SVG added onto stage.');
+      return;
+    }
+    if (/^(data:image\/|https?:\/\/)/i.test(val)) {
+      const { layer, error } = await createLayerFromImageUrl(val, 'Imported Image', project.width, project.height, project.duration);
+      if (error || !layer) {
+        onToast(error || 'Could not load image URL.');
+        return;
+      }
+      onImportLayer(layer);
+      setRawSvgText('');
+      setSvgModalOpen(false);
+      onToast('Photo added onto stage.');
+      return;
+    }
+    onToast('Paste valid <svg> markup or an image URL.');
+  };
+
+  const handleUploadSvgFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
+    if (files.length === 0) return;
+    let added = 0;
+    let lastErr: string | undefined;
+    for (const file of files.slice(0, 6)) {
+      const { layer, error } = await createLayerFromFile(file, project.width, project.height, project.duration);
+      if (layer) {
+        onImportLayer(layer);
+        added++;
+      } else if (error) {
+        lastErr = error;
+      }
+    }
+    if (added > 0) {
+      setSvgModalOpen(false);
+      onToast(added === 1 ? 'Added onto stage' : `Added ${added} items onto stage`);
+    } else {
+      onToast(lastErr || 'Choose any PNG, JPG, WebP, GIF, or SVG file.');
+    }
   };
 
   const currentBezier: CubicBezierPoints =
@@ -309,8 +333,8 @@ export function ShapeInspector({
                 onClick={() => setSvgModalOpen(true)}
                 className="text-[11px] text-orange-400 hover:text-orange-300 inline-flex items-center gap-1 cursor-pointer"
               >
-                <FileCode2 className="w-3.5 h-3.5" />
-                Import SVG
+                <ImagePlus className="w-3.5 h-3.5" />
+                Photo / SVG
               </button>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -744,6 +768,69 @@ export function ShapeInspector({
                     </label>
                   </div>
                 </>
+              ) : null}
+              {selectedLayer.kind === 'image' && selectedLayer.imageUrl ? (
+                <div className="p-2.5 rounded-lg bg-[#0F1116] border border-[#232732] space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src={selectedLayer.imageUrl}
+                      alt={selectedLayer.name}
+                      className="w-11 h-11 rounded-md object-cover border border-[#2A303E] bg-[#161922] shrink-0"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-[10px] text-[#9CA3B0] font-mono">
+                        {selectedLayer.width}×{selectedLayer.height}px
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => replaceImgRef.current?.click()}
+                        className="px-2 py-1 rounded bg-[#1C202B] hover:bg-[#272D3D] border border-[#2E3446] text-[10px] text-orange-200 font-medium inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Upload className="w-3 h-3" />
+                        Replace Photo
+                      </button>
+                      <input
+                        ref={replaceImgRef}
+                        type="file"
+                        accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          const next = await readOptimizedImageForReplace(file);
+                          if (!next) {
+                            onToast('Could not read replacement image.');
+                            return;
+                          }
+                          const newH = Math.max(40, Math.round(selectedLayer.width / Math.max(0.2, next.aspect)));
+                          onUpdateLayerMeta(selectedLayer.id, { imageUrl: next.imageUrl, height: newH }, true);
+                          onToast('Replaced photo (keyframes kept)');
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[
+                      { label: 'Sharp', r: 0 },
+                      { label: 'Card', r: 24 },
+                      { label: 'Circle', r: 999 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => onUpdateLayerMeta(selectedLayer.id, { cornerRadius: opt.r }, true)}
+                        className={`py-1 rounded text-[10px] border cursor-pointer ${
+                          selectedLayer.cornerRadius === opt.r
+                            ? 'bg-orange-500/20 border-orange-500/50 text-orange-200'
+                            : 'bg-[#171A23] border-[#262B38] text-[#9CA3B0] hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ) : null}
             </div>
 
@@ -1323,12 +1410,12 @@ export function ShapeInspector({
         )
       ) : null}
 
-      {/* SVG Import Modal */}
+      {/* Photo & SVG Import Modal */}
       {svgModalOpen ? (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-xl bg-[#15171C] border border-[#2A2F3D] p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-white">Import SVG Markup or File</h3>
+              <h3 className="text-sm font-semibold text-white">Import Photo, Image URL, or SVG</h3>
               <button
                 type="button"
                 onClick={() => setSvgModalOpen(false)}
@@ -1338,16 +1425,23 @@ export function ShapeInspector({
               </button>
             </div>
             <p className="text-[11px] text-[#9CA3B0]">
-              Paste clean SVG markup or choose a local <code className="text-orange-300">.svg</code> file. Scripts and unsafe attributes are automatically stripped.
+              Paste <code className="text-orange-300">&lt;svg&gt;</code> markup, an image URL, press <code className="text-orange-300">Ctrl+V</code> on the stage to paste any screenshot/photo, or choose local files.
             </p>
             <textarea
-              rows={6}
+              rows={5}
               value={rawSvgText}
               onChange={(e) => setRawSvgText(e.target.value)}
-              placeholder='<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#F97316"/></svg>'
+              placeholder='<svg viewBox="0 0 100 100">...</svg>  or  https://example.com/photo.png'
               className="w-full p-2.5 rounded-lg bg-[#0E0F12] border border-[#2A2F3D] font-mono text-[11px] text-[#E6E9EF] focus:outline-none focus:border-orange-500"
             />
-            <input ref={fileRef} type="file" accept=".svg,image/svg+xml" className="hidden" onChange={handleUploadSvgFile} />
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*,.svg,.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp"
+              multiple
+              className="hidden"
+              onChange={handleUploadSvgFile}
+            />
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -1355,7 +1449,7 @@ export function ShapeInspector({
                 className="px-3 py-2 rounded-lg bg-[#1F2430] hover:bg-[#292F3F] border border-[#303647] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
-                Choose .svg File
+                Choose Photo / SVG
               </button>
               <button
                 type="button"

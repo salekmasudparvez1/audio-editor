@@ -69,6 +69,12 @@ function buildLayerMarkup(layer: VectorLayer, timeSec: number): string {
     inner = `<text x="0" y="4" text-anchor="middle" dominant-baseline="middle" ${fillAttr} font-family="${escapeXml(layer.fontFamily || 'Plus Jakarta Sans')}, sans-serif" font-weight="700" font-size="${layer.fontSize || 42}">${escapeXml(layer.text || '')}</text>`;
   } else if (layer.kind === 'imported-svg' && layer.svgContent) {
     inner = `<svg x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" viewBox="${escapeXml(layer.svgViewBox || `0 0 ${layer.width} ${layer.height}`)}">${layer.svgContent}</svg>`;
+  } else if (layer.kind === 'image' && layer.imageUrl) {
+    const r = Math.min(layer.cornerRadius, hw, hh);
+    const clipId = `iclp_${layer.id}`;
+    const clipDef = r > 0 ? `<defs><clipPath id="${clipId}"><rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${r}" /></clipPath></defs>` : '';
+    const frameRect = layer.strokeWidth > 0 && p.strokeOpacity > 0.01 ? `<rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${r}" fill="none" ${strokeAttr} />` : '';
+    inner = `${clipDef}<image href="${escapeXml(layer.imageUrl)}" x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" preserveAspectRatio="xMidYMid slice"${r > 0 ? ` clip-path="url(#${clipId})"` : ''} />${frameRect}`;
   } else if (layer.pathData) {
     const d = evaluateLayerPath(layer, timeSec, p.morphAmount);
     if (isDrawing && dashPattern) {
@@ -162,6 +168,12 @@ export function buildAnimatedSvgString(project: VectorProject, transparent = fal
         shape = `<text x="0" y="4" text-anchor="middle" dominant-baseline="middle" ${fillAttr} font-family="${escapeXml(layer.fontFamily || 'Plus Jakarta Sans')}, sans-serif" font-weight="700" font-size="${layer.fontSize || 42}">${escapeXml(layer.text || '')}${fillAnimTag}</text>`;
       } else if (layer.kind === 'imported-svg' && layer.svgContent) {
         shape = `<svg x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" viewBox="${escapeXml(layer.svgViewBox || `0 0 ${layer.width} ${layer.height}`)}">${layer.svgContent}</svg>`;
+      } else if (layer.kind === 'image' && layer.imageUrl) {
+        const r = Math.min(layer.cornerRadius, hw, hh);
+        const clipId = `aiclp_${layer.id}`;
+        const clipDef = r > 0 ? `<defs><clipPath id="${clipId}"><rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${r}" /></clipPath></defs>` : '';
+        const frameRect = layer.strokeWidth > 0 && first.strokeOpacity > 0.01 ? `<rect x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" rx="${r}" fill="none" ${strokeAttr} />` : '';
+        shape = `${clipDef}<image href="${escapeXml(layer.imageUrl)}" x="${-hw}" y="${-hh}" width="${layer.width}" height="${layer.height}" preserveAspectRatio="xMidYMid slice"${r > 0 ? ` clip-path="url(#${clipId})"` : ''} />${frameRect}`;
       } else if (layer.pathData) {
         const hasDraw = frames.some((f) => f.drawProgress < 0.99);
         const hasMorph = Boolean(layer.morphTargetPath) || layer.keyframes.filter((k) => Boolean(k.pathData)).length >= 2;

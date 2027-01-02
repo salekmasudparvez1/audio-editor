@@ -10,7 +10,8 @@ export type VectorShapeKind =
   | 'underline'
   | 'path'
   | 'text'
-  | 'imported-svg';
+  | 'imported-svg'
+  | 'image';
 
 export type VectorCanvasTool = 'select' | 'pen' | 'brush' | 'eraser' | 'node';
 
@@ -121,6 +122,7 @@ export interface VectorLayer {
   morphTargetPath?: string; // Optional morph target d attribute
   svgContent?: string; // Sanitized inner SVG markup for imported SVGs (viewBox normalized)
   svgViewBox?: string; // e.g. "0 0 100 100"
+  imageUrl?: string; // Embedded data URL or image URL for photo/image layers
   text?: string;
   fontSize?: number;
   fontFamily?: string;

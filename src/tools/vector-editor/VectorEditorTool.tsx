@@ -6,6 +6,7 @@ import {
   Download,
   Eraser,
   Home,
+  ImagePlus,
   Layers,
   LayoutTemplate,
   Minus,
@@ -32,6 +33,11 @@ import { BRAND } from '../registry.ts';
 import { AudioSfxPanel } from './AudioSfxPanel.tsx';
 import { evaluateLayerProps, upsertKeyframe, upsertKeyframePath } from './easingEngine.ts';
 import { ExportPanel } from './ExportPanel.tsx';
+import {
+  createLayerFromFile,
+  createLayerFromPasteEvent,
+  readLayerFromSystemClipboard,
+} from './mediaImport.ts';
 import { ShapeInspector } from './ShapeInspector.tsx';
 import { SmartTimeline } from './SmartTimeline.tsx';
 import {
@@ -103,6 +109,7 @@ const SHAPE_ICONS: Record<VectorShapeKind, typeof Square> = {
   path: PenTool,
   text: Type,
   'imported-svg': Shapes,
+  image: ImagePlus,
 };
 
 function loadInitialProject(): VectorProject {
@@ -169,6 +176,7 @@ export function VectorEditorTool({
   const [toast, setToast] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
+  const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioSrcRef = useRef<AudioBufferSourceNode | null>(null);
   const playStartWallRef = useRef(0);
@@ -211,6 +219,35 @@ export function VectorEditorTool({
       window.removeEventListener('mouseup', onMouseGuard, { capture: true });
       window.removeEventListener('auxclick', onAux, { capture: true });
     };
+  }, []);
+
+  // Global Ctrl+V / Cmd+V paste handler for ANY photo, screenshot, SVG file, SVG markup, or image URL
+  useEffect(() => {
+    const onPaste = async (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput = target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+      const hasFile = Boolean(
+        e.clipboardData?.files?.length ||
+          Array.from(e.clipboardData?.items || []).some((it) => it.kind === 'file' && it.type.startsWith('image/'))
+      );
+      if (inInput && !hasFile) return;
+
+      const p = projectRef.current;
+      const res = await createLayerFromPasteEvent(e, p.width, p.height, p.duration);
+      if (!res.handled) return;
+      e.preventDefault();
+      if (res.layer) {
+        commitProject((prev) => ({ ...prev, layers: [...prev.layers, res.layer!] }));
+        setSelectedIds([res.layer.id]);
+        setActiveTool('select');
+        setInspectorTab('properties');
+        showToast(res.layer.kind === 'image' ? 'Pasted photo onto stage' : 'Pasted SVG onto stage');
+      } else if (res.error) {
+        showToast(res.error);
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
   }, []);
 
   const showToast = useCallback((msg: string) => {
@@ -895,6 +932,10 @@ export function VectorEditorTool({
           setActiveTool('node');
           return;
         }
+        if (lower === 'i') {
+          mediaInputRef.current?.click();
+          return;
+        }
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && primaryLayerId && activeTool === 'select') {
         e.preventDefault();
@@ -1216,6 +1257,15 @@ export function VectorEditorTool({
             <MousePointerClick className="w-4 h-4" />
           </button>
           <div className="w-6 h-px bg-[#252A36] my-1" />
+          <button
+            type="button"
+            title="Import Photo or SVG (I) — or press Ctrl+V to paste"
+            onClick={() => mediaInputRef.current?.click()}
+            className="w-9 h-9 rounded-lg hover:bg-[#222633] text-orange-300 hover:text-orange-200 flex items-center justify-center cursor-pointer transition-colors"
+          >
+            <ImagePlus className="w-4 h-4" />
+          </button>
+          <div className="w-6 h-px bg-[#252A36] my-1" />
           {SHAPE_PALETTE.map((item) => {
             const Icon = SHAPE_ICONS[item.kind];
             return (
@@ -1278,6 +1328,19 @@ export function VectorEditorTool({
             onPasteStyle={handlePasteStyle}
             onToggleOnionSkin={() => setOnionSkin((o) => !o)}
             onToggleSafeZones={() => handleUpdateProject({ showSafeZones: !project.showSafeZones })}
+            onPasteMedia={async () => {
+              const res = await readLayerFromSystemClipboard(projectRef.current.width, projectRef.current.height, projectRef.current.duration);
+              if (res.layer) {
+                commitProject((prev) => ({ ...prev, layers: [...prev.layers, res.layer!] }));
+                setSelectedIds([res.layer.id]);
+                setActiveTool('select');
+                setInspectorTab('properties');
+                showToast(res.layer.kind === 'image' ? 'Pasted photo onto stage' : 'Pasted SVG onto stage');
+              } else {
+                showToast(res.error || 'Nothing to paste — copy an image or SVG and press Ctrl+V.');
+              }
+            }}
+            onUploadMedia={() => mediaInputRef.current?.click()}
           />
           <SmartTimeline
             project={project}
@@ -1414,6 +1477,14 @@ export function VectorEditorTool({
             </div>
             {mobileTab === 'shapes' ? (
               <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => mediaInputRef.current?.click()}
+                  className="w-full py-2.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/40 text-orange-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                  Add Photo or SVG
+                </button>
                 <div className="grid grid-cols-3 gap-1.5">
                   {SHAPE_PALETTE.map((item) => {
                     const Icon = SHAPE_ICONS[item.kind];
@@ -1550,6 +1621,40 @@ export function VectorEditorTool({
           })}
         </nav>
       </div>
+
+      {/* Hidden Photo / SVG File Uploader */}
+      <input
+        ref={mediaInputRef}
+        type="file"
+        accept="image/*,.svg,.png,.jpg,.jpeg,.webp,.gif,.avif,.bmp"
+        multiple
+        className="hidden"
+        onChange={async (e) => {
+          const files = Array.from(e.target.files || []);
+          e.target.value = '';
+          if (files.length === 0) return;
+          let added = 0;
+          let lastErr: string | undefined;
+          const p = projectRef.current;
+          for (const file of files.slice(0, 6)) {
+            const { layer, error } = await createLayerFromFile(file, p.width, p.height, p.duration);
+            if (layer) {
+              commitProject((prev) => ({ ...prev, layers: [...prev.layers, layer] }));
+              setSelectedIds([layer.id]);
+              setActiveTool('select');
+              setInspectorTab('properties');
+              added++;
+            } else if (error) {
+              lastErr = error;
+            }
+          }
+          if (added > 0) {
+            showToast(added === 1 ? 'Added media onto stage' : `Added ${added} items onto stage`);
+          } else {
+            showToast(lastErr || 'Could not import selected file.');
+          }
+        }}
+      />
 
       {/* Subtle Toast */}
       {toast ? (

@@ -60,6 +60,11 @@ export const RELEASES: ReleaseVersion[] = [
         summary: 'Added production-grade Vector Eraser Tool (E) with Cut Path geometric SVG slicing (exact rim trimming + smooth Bézier refitting) and Whole Layer swipe-erase mode, live brush reticle, and [ / ] size shortcuts.',
       },
       {
+        type: 'added',
+        area: 'vector-editor',
+        summary: 'Added complete Photo/Image & SVG import support: Ctrl+V clipboard paste (screenshots, copied photos, raw SVG markup, HTML snippets, data/image URLs), multi-file drag-and-drop, Upload button (I), Replace Photo, corner rounding (Sharp/Card/Circle), and full export parity.',
+      },
+      {
         type: 'fixed',
         area: 'vector-editor',
         summary: 'Blocked browser Back/Forward/Reload context menus, middle-click autoscroll, side-button navigation, and accidental right-click drawing inside the studio — replaced with a custom canvas right-click menu.',

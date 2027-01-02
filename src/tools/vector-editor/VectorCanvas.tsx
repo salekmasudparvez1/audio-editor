@@ -35,7 +35,7 @@ import {
   type PenNode,
   type Point2D,
 } from './pathUtils.ts';
-import { sanitizeAndParseSvg } from './templates.ts';
+import { createLayerFromFile } from './mediaImport.ts';
 import type {
   VectorCanvasTool,
   VectorEraserMode,
@@ -139,6 +139,8 @@ interface VectorCanvasProps {
   onPasteStyle?: (layerId: string) => void;
   onToggleOnionSkin?: () => void;
   onToggleSafeZones?: () => void;
+  onPasteMedia?: () => void;
+  onUploadMedia?: () => void;
 }
 
 type DragAction =
@@ -205,6 +207,8 @@ export function VectorCanvas({
   onPasteStyle,
   onToggleOnionSkin,
   onToggleSafeZones,
+  onPasteMedia,
+  onUploadMedia,
 }: VectorCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -788,27 +792,28 @@ export function VectorCanvas({
     }
   };
 
-  const handleFileDrop = (e: React.DragEvent) => {
+  const handleFileDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     setDragOverFile(false);
-    const file = e.dataTransfer.files?.[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.svg') && file.type !== 'image/svg+xml') {
-      onToast('Drop a valid .svg file onto the stage.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const { layer, error } = sanitizeAndParseSvg(String(reader.result || ''), W / 2, H / 2, project.duration);
-      if (error || !layer) {
-        onToast(error || 'Could not parse SVG file.');
-        return;
+    const files = Array.from(e.dataTransfer.files || []);
+    if (files.length === 0) return;
+
+    let added = 0;
+    let lastError: string | undefined;
+    for (const file of files.slice(0, 6)) {
+      const { layer, error } = await createLayerFromFile(file, W, H, project.duration);
+      if (layer) {
+        onImportLayer(layer);
+        added++;
+      } else if (error) {
+        lastError = error;
       }
-      layer.name = file.name.replace(/\.svg$/i, '').slice(0, 24) || 'Imported SVG';
-      onImportLayer(layer);
-      onToast(`Imported ${file.name}`);
-    };
-    reader.readAsText(file);
+    }
+    if (added > 0) {
+      onToast(added === 1 ? 'Added media onto stage' : `Added ${added} items onto stage`);
+    } else {
+      onToast(lastError || 'Drop any PNG, JPG, WebP, GIF, or SVG file.');
+    }
   };
 
   const bgCheckerClass =
@@ -1120,9 +1125,21 @@ export function VectorCanvas({
             const isDrawing = lp.drawProgress < 0.999;
             const hasShadow = layer.shadowBlur > 0 && lp.shadowOpacity > 0.02;
             const hasMask = Boolean(layer.pathData && dashPattern && isDrawing);
-            if (!hasShadow && !hasMask) return null;
+            const hasImageClip = layer.kind === 'image' && layer.cornerRadius > 0;
+            if (!hasShadow && !hasMask && !hasImageClip) return null;
             return (
               <g key={`defs_${layer.id}`}>
+                {hasImageClip ? (
+                  <clipPath id={`iclp_${layer.id}`}>
+                    <rect
+                      x={-layer.width / 2}
+                      y={-layer.height / 2}
+                      width={layer.width}
+                      height={layer.height}
+                      rx={Math.min(layer.cornerRadius, layer.width / 2, layer.height / 2)}
+                    />
+                  </clipPath>
+                ) : null}
                 {hasShadow ? (
                   <filter id={`flt_${layer.id}`} x="-40%" y="-40%" width="180%" height="180%">
                     <feDropShadow
@@ -1399,6 +1416,31 @@ export function VectorCanvas({
                   height={layer.height}
                   viewBox={layer.svgViewBox || `0 0 ${layer.width} ${layer.height}`}
                 />
+              ) : layer.kind === 'image' && layer.imageUrl ? (
+                <g>
+                  <image
+                    href={layer.imageUrl}
+                    x={-hw}
+                    y={-hh}
+                    width={layer.width}
+                    height={layer.height}
+                    preserveAspectRatio="xMidYMid slice"
+                    clipPath={layer.cornerRadius > 0 ? `url(#iclp_${layer.id})` : undefined}
+                  />
+                  {layer.strokeWidth > 0 && p.strokeOpacity > 0.01 ? (
+                    <rect
+                      x={-hw}
+                      y={-hh}
+                      width={layer.width}
+                      height={layer.height}
+                      rx={Math.min(layer.cornerRadius, hw, hh)}
+                      fill="none"
+                      stroke={strokeCol}
+                      strokeWidth={layer.strokeWidth}
+                      strokeOpacity={p.strokeOpacity}
+                    />
+                  ) : null}
+                </g>
               ) : layer.pathData ? (
                 <g transform={`translate(${-hw}, ${-hh})`}>
                   {dashPattern && isDrawing ? (
@@ -1863,7 +1905,7 @@ export function VectorCanvas({
 
       {dragOverFile ? (
         <div className="absolute inset-4 rounded-xl border-2 border-dashed border-orange-500 bg-black/55 backdrop-blur-sm flex items-center justify-center pointer-events-none">
-          <span className="text-sm font-semibold text-orange-200">Drop .svg file to import onto stage</span>
+          <span className="text-sm font-semibold text-orange-200">Drop any photo (PNG / JPG / WebP / GIF) or .svg onto stage</span>
         </div>
       ) : null}
 
@@ -2078,6 +2120,32 @@ export function VectorCanvas({
             </>
           ) : (
             <>
+              {onPasteMedia ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPasteMedia();
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left text-orange-200 hover:bg-orange-500/20 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Paste Photo / SVG</span>
+                  <span className="text-[9px] font-mono text-[#7D8594]">Ctrl+V</span>
+                </button>
+              ) : null}
+              {onUploadMedia ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUploadMedia();
+                    setCtxMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-[#232836] cursor-pointer"
+                >
+                  Import Photo / SVG…
+                </button>
+              ) : null}
+              {onPasteMedia || onUploadMedia ? <div className="my-1 border-t border-[#262B38]" /> : null}
               <button
                 type="button"
                 onClick={() => {
